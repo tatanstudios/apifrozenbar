@@ -7,6 +7,7 @@ use App\Models\ArqueoCaja;
 use App\Models\Caja;
 use App\Models\ConfiguracionNegocio;
 use App\Models\MetodoPago;
+use App\Models\Modificador;
 use App\Models\MovimientoCaja;
 use App\Models\MovimientoInventario;
 use App\Models\TurnoCaja;
@@ -463,6 +464,71 @@ class CajaService
                 'costo'           => round((float) $m->costo, 2),
             ])
             ->all();
+    }
+
+    /**
+     * Detalle del turno para el ticket de cierre: cuántas ventas hubo, qué productos
+     * se vendieron (sin consumo interno ni lo devuelto) y cada entrada o salida de
+     * dinero que no es venta (gastos, egresos, pagos a proveedor, ingresos, abonos...).
+     */
+    public static function detalleTurno(TurnoCaja $turno): array
+    {
+        $ventas = Venta::where('turno_id', $turno->id)->where('estado', '!=', 'anulada');
+
+        // Por producto; los de bloque «por pieza» (Sodas), un renglón por sabor: «2 x Soda · Pepsi», sin total de Soda
+        $productos = DB::table('ventas_detalle')
+            ->join('ventas', 'ventas.id', '=', 'ventas_detalle.venta_id')
+            ->leftJoin('productos', 'productos.id', '=', 'ventas_detalle.producto_id')
+            ->where('ventas.turno_id', $turno->id)
+            ->where('ventas.estado', '!=', 'anulada')
+            ->where('ventas_detalle.consumo_interno', false)
+            ->groupBy('ventas_detalle.producto_id', 'productos.nombre', 'ventas_detalle.nombre_producto')
+            ->get([
+                'ventas_detalle.producto_id',
+                'productos.nombre as base',
+                'ventas_detalle.nombre_producto',
+                DB::raw('SUM(ventas_detalle.cantidad - ventas_detalle.cantidad_devuelta) as cantidad'),
+                // Lo devuelto descuenta su parte del subtotal
+                DB::raw('SUM(CASE WHEN ventas_detalle.cantidad > 0 THEN ventas_detalle.subtotal * (ventas_detalle.cantidad - ventas_detalle.cantidad_devuelta) / ventas_detalle.cantidad ELSE 0 END) as total'),
+            ])
+            ->map(fn ($p) => [
+                'clave'    => $p->producto_id . '|' . ($nombre = $p->base ? Modificador::nombreConPieza((string) $p->nombre_producto, $p->base) : $p->nombre_producto),
+                'producto' => $nombre,
+                'cantidad' => (float) $p->cantidad,
+                'total'    => (float) $p->total,
+            ])
+            ->groupBy('clave')
+            ->map(fn ($g) => [
+                'producto' => $g->first()['producto'],
+                'cantidad' => round($g->sum('cantidad'), 4),
+                'total'    => round($g->sum('total'), 2),
+            ])
+            ->filter(fn ($p) => $p['cantidad'] > 0)
+            ->sortByDesc('cantidad')
+            ->values()
+            ->all();
+
+        $movimientos = MovimientoCaja::with('metodoPago:id,nombre,afecta_efectivo')
+            ->where('turno_id', $turno->id)
+            ->where('anulado', false)
+            ->where('tipo', '!=', 'venta')
+            ->orderBy('created_at')->orderBy('id')
+            ->get()
+            ->map(fn (MovimientoCaja $m) => [
+                'tipo'     => $m->tipo,
+                // «Gasto G-0003: Verdulería · tomates» → «Verdulería · tomates»
+                'concepto' => preg_replace('/^Gasto \S+: /u', '', (string) $m->concepto),
+                'monto'    => round((float) $m->monto, 2),
+                'metodo'   => $m->metodoPago?->afecta_efectivo ? null : $m->metodoPago?->nombre,
+                'hora'     => $m->created_at?->format('H:i'),
+            ]);
+
+        return [
+            'ventas_cantidad' => $ventas->count(),
+            'productos'       => $productos,
+            'salidas'         => $movimientos->whereIn('tipo', MovimientoCaja::TIPOS_SALIDA)->values()->all(),
+            'entradas'        => $movimientos->whereIn('tipo', MovimientoCaja::TIPOS_ENTRADA)->values()->all(),
+        ];
     }
 
     private static function crearArqueo(TurnoCaja $turno, string $tipo, ?array $denominaciones, ?float $totalContado, int $usuarioId, ?string $observaciones): ArqueoCaja

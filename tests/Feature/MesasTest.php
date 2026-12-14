@@ -477,7 +477,7 @@ class MesasTest extends TestCase
         $mesaMostrador->zona = 'Mostrador';
         $this->assertTrue(\App\Services\ImpresionService::paraLlevar($mesaMostrador));
         $this->assertStringContainsString('Ticket 1', $tickets['barra']['texto']);
-        $this->assertStringContainsString('CANT    DESCRIPCIÓN', $tickets['barra']['texto']);
+        $this->assertStringContainsString('CANT  DESCRIPCIÓN', $tickets['barra']['texto']);
         $this->assertStringNotContainsString('Mesero:', $tickets['barra']['texto']); // igual al formato del negocio
 
         // Si el área tiene su impresora, va a esa

@@ -633,57 +633,80 @@ class ImpresionService
      */
     public static function comanda(array $items, Impresora $impresora, array $datos = []): EscPos
     {
-        $ancho = $impresora->ancho_caracteres;
+        // Misma letra y tamaño que el ticket de cobro: en la Star a 42 columnas, letra normal
+        $ancho = self::anchoTicket($impresora);
         $doc = new EscPos($ancho);
+        if ($ancho !== (int) $impresora->ancho_caracteres) {
+            $doc->anchoRaster();
+        }
         $negocio = ConfiguracionNegocio::actual();
-        $cCant = 8; // ancho de la columna CANT
+        // Columna CANT como en el ticket de cobro (6), más ancha si alguna cantidad lo pide («1.5 lb»)
+        $textoCantidad = function (array $i): string {
+            $cantidad = rtrim(rtrim(number_format((float) $i['cantidad'], 3, '.', ''), '0'), '.');
+            return $cantidad . (($i['unidad'] ?? null) && $i['unidad'] !== 'u' ? " {$i['unidad']}" : '');
+        };
+        $cCant = 6;
+        foreach ($items as $i) {
+            $cCant = max($cCant, mb_strlen($textoCantidad($i)) + 1);
+        }
+        $cCant = min($cCant, intdiv($ancho, 3));
         $cDesc = $ancho - $cCant;
+        // Renglones que no se salen del papel: las palabras más largas que el renglón se parten
+        $parrafo = function (string $texto, int $columnas) use ($doc) {
+            foreach (self::envolver($texto, $columnas) as $renglon) {
+                $doc->linea($renglon);
+            }
+        };
 
-        // Todo en negrita y doble alto (letra alta y angosta como la del negocio; el ancho de columnas no cambia)
-        $alto = fn () => $doc->negrita()->grande(true, false);
-
+        // Encabezado como el del ticket de cobro: el nombre del negocio en negrita y alto
         $doc->alinear('centro');
         if (!empty($datos['numero'])) {
-            $doc->negrita()->grande(true, false)->linea('#' . $datos['numero']);
+            $doc->negrita()->linea('#' . $datos['numero'])->normal();
         }
-        $doc->negrita()->grande(true, false)->parrafo(mb_strtoupper($negocio->nombre ?? 'The Frozen Bar'), $ancho);
-        $alto()->linea('Solicitud de producción');
+        $doc->negrita()->grande(true, false);
+        $parrafo(mb_strtoupper($negocio->nombre ?? 'The Frozen Bar'), $ancho);
+        $doc->normal()->linea('Solicitud de producción');
         // Cada área sale en su propio ticket: el nombre en grande dice a quién le toca
         // (Cocina y Barra pueden imprimir en la misma impresora). Sin área: comanda general.
+        // Solo doble alto (no doble ancho): se distingue sin ocupar tanto, como el nombre del negocio
         if (!empty($datos['area'])) {
-            $doc->avanzar()->negrita()->grande()->linea('** ' . mb_strtoupper($datos['area']) . ' **');
+            $doc->avanzar()->negrita()->grande(true, false);
+            $parrafo('** ' . mb_strtoupper($datos['area']) . ' **', $ancho);
+            $doc->normal();
         }
         if (!empty($datos['para_llevar'])) {
-            $doc->avanzar()->negrita()->grande(true, false)->parrafo('** PARA LLEVAR **', $ancho);
+            $doc->avanzar()->negrita()->grande(true, false);
+            $parrafo('** PARA LLEVAR **', $ancho);
+            $doc->normal();
         }
         if (!empty($datos['cancelado'])) {
-            $doc->avanzar()->negrita()->grande()->linea('** CANCELADO **');
-            $alto()->linea('No preparar lo siguiente');
+            // Igual que el área: doble alto y negrita, sin doble ancho
+            $doc->avanzar()->negrita()->grande(true, false);
+            $parrafo('** CANCELADO **', $ancho);
+            $doc->normal()->negrita()->linea('No preparar lo siguiente')->normal();
         }
 
-        $alto();
         $doc->alinear('izquierda')->avanzar();
         if (!empty($datos['lugar'])) {
-            $doc->parrafo($datos['lugar'], $ancho);
+            $doc->negrita();
+            $parrafo($datos['lugar'], $ancho);
+            $doc->normal();
         }
         foreach ($datos['extra'] ?? [] as $linea) {
-            $doc->parrafo($linea, $ancho);
+            $parrafo($linea, $ancho);
         }
-        $doc->avanzar()->linea(now()->format('d-m-Y'))
-            ->alinear('derecha')->linea(now()->format('H:i'))->alinear('izquierda')
-            ->normal()->separador('=');
-        $alto();
+        $doc->columnas(now()->format('d-m-Y'), now()->format('H:i'))->separador('=');
 
         if (!empty($datos['cuenta'])) {
-            $doc->avanzar()->alinear('centro')->linea($datos['cuenta'])->alinear('izquierda');
+            $doc->alinear('centro')->negrita();
+            $parrafo($datos['cuenta'], $ancho);
+            $doc->normal()->alinear('izquierda');
         }
-        $doc->avanzar()->linea(self::rellenar('CANT', $cCant) . 'DESCRIPCIÓN');
+        $doc->negrita()->linea(self::rellenar('CANT', $cCant) . 'DESCRIPCIÓN')->normal();
 
         foreach ($items as $i) {
-            $cantidad = rtrim(rtrim(number_format((float) $i['cantidad'], 3, '.', ''), '0'), '.');
-            $unidad = $i['unidad'] && $i['unidad'] !== 'u' ? " {$i['unidad']}" : '';
             foreach (self::envolver($i['nombre'], $cDesc) as $n => $texto) {
-                $doc->linea(self::rellenar($n === 0 ? $cantidad . $unidad : '', $cCant) . $texto);
+                $doc->linea(self::rellenar($n === 0 ? $textoCantidad($i) : '', $cCant) . $texto);
             }
             $notas = is_array($i['notas'] ?? null) ? $i['notas'] : array_filter([$i['notas'] ?? null]);
             foreach ($notas as $nota) {
@@ -698,17 +721,27 @@ class ImpresionService
         return $doc;
     }
 
-    // Parte un texto en renglones de $ancho sin cortar palabras (cuenta las tildes como una letra)
+    /**
+     * Parte un texto en renglones de $ancho sin cortar palabras (cuenta las tildes como una
+     * letra). Una palabra más larga que el renglón sigue en el de abajo en vez de salirse
+     * del papel (la impresora la recortaría y no se leería el nombre completo).
+     */
     private static function envolver(string $texto, int $ancho): array
     {
+        $ancho = max($ancho, 1);
         $lineas = [''];
         foreach (preg_split('/\s+/u', trim($texto)) as $palabra) {
-            $actual = end($lineas);
-            $junto = $actual === '' ? $palabra : "{$actual} {$palabra}";
-            if (mb_strlen($junto) <= $ancho || $actual === '') {
-                $lineas[count($lineas) - 1] = $junto;
-            } else {
-                $lineas[] = $palabra;
+            foreach (mb_str_split($palabra, $ancho) ?: [''] as $k => $trozo) {
+                $actual = end($lineas);
+                // Los trozos de una palabra partida siempre van en su propio renglón
+                $junto = $actual === '' ? $trozo : "{$actual} {$trozo}";
+                if ($k === 0 && (mb_strlen($junto) <= $ancho || $actual === '')) {
+                    $lineas[count($lineas) - 1] = $junto;
+                } elseif ($actual === '') {
+                    $lineas[count($lineas) - 1] = $trozo;
+                } else {
+                    $lineas[] = $trozo;
+                }
             }
         }
         return $lineas;
@@ -734,63 +767,112 @@ class ImpresionService
                 ->columnas('Cerró', $turno->usuarioCierre?->nombre ?? '');
         }
 
-        $doc->separador()
-            ->columnas('Fondo inicial', $dinero($resumen['fondo_inicial']))
-            ->columnas('Ventas', $dinero($resumen['totales']['ventas']));
-        if ($resumen['totales']['devoluciones'] > 0) {
-            $doc->columnas('Devoluciones', '-' . $dinero($resumen['totales']['devoluciones']));
-        }
-        $doc->columnas('Ingresos', $dinero($resumen['totales']['ingresos']))
-            ->columnas('Egresos', '-' . $dinero($resumen['totales']['egresos']))
-            ->separador()->negrita()->linea('Por forma de pago')->normal();
+        $detalle = CajaService::detalleTurno($turno);
+        $cantidad = fn ($v, $u) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.') . ($u ? " {$u}" : '');
+        // Secciones que el administrador dejó encendidas (Configuración › Ticket de cierre)
+        $ver = $negocio->seccionesCierre();
 
-        foreach ($resumen['por_metodo'] as $m) {
-            $doc->columnas($m['nombre'], $dinero($m['neto']));
+        if ($ver['total_vendido']) {
+            $doc->separador()->negrita()
+                ->columnas('TOTAL VENDIDO', $dinero($resumen['totales']['ventas']))->normal()
+                ->columnas('Ventas realizadas', (string) $detalle['ventas_cantidad']);
         }
 
-        if ($resumen['ventas_por_usuario']) {
+        if ($ver['movimientos']) {
+            $doc->separador()
+                ->columnas('Fondo inicial', $dinero($resumen['fondo_inicial']))
+                ->columnas('Ventas', $dinero($resumen['totales']['ventas']));
+            if ($resumen['totales']['devoluciones'] > 0) {
+                $doc->columnas('Devoluciones', '-' . $dinero($resumen['totales']['devoluciones']));
+            }
+            $doc->columnas('Ingresos', $dinero($resumen['totales']['ingresos']))
+                ->columnas('Egresos', '-' . $dinero($resumen['totales']['egresos']));
+        }
+
+        if ($ver['por_metodo']) {
+            $doc->separador()->negrita()->linea('Por forma de pago')->normal();
+            foreach ($resumen['por_metodo'] as $m) {
+                $doc->columnas($m['nombre'], $dinero($m['neto']));
+            }
+        }
+
+        if ($ver['ventas_por_usuario'] && $resumen['ventas_por_usuario']) {
             $doc->separador()->negrita()->linea('Ventas por empleado')->normal();
             foreach ($resumen['ventas_por_usuario'] as $v) {
                 $doc->columnas("{$v['usuario']} ({$v['cantidad']})", $dinero($v['total']));
             }
         }
 
-        // Corte parcial con cierre ciego: quien imprime sin ver el historial de cierres no ve
-        // cuánto debería haber (igual que en pantalla); el cierre ya contado sí lo muestra
-        $doc->separador()->negrita();
-        if ($turno->estaAbierto() && CajaService::ocultarEsperado()) {
-            $doc->linea('Efectivo esperado: oculto (cierre ciego)');
-        } else {
-            $doc->columnas('Efectivo esperado', $dinero($turno->efectivo_esperado ?? $resumen['efectivo_esperado']));
+        // Cada salida de dinero con su concepto (ej. «Verdulería · tomates $12.00»)
+        $movimientos = function (string $titulo, array $lista) use ($doc, $dinero) {
+            if (!$lista) {
+                return;
+            }
+            $doc->separador()->negrita()->linea($titulo)->normal();
+            foreach ($lista as $m) {
+                $texto = trim(($m['hora'] ? "{$m['hora']} " : '') . $m['concepto'] . ($m['metodo'] ? " ({$m['metodo']})" : ''));
+                $monto = $dinero($m['monto']);
+                // El concepto largo se parte en renglones; el monto va en el último
+                $lineas = explode("\n", wordwrap($texto, max($doc->ancho() - mb_strlen($monto) - 1, 10), "\n", true));
+                $ultima = array_pop($lineas);
+                foreach ($lineas as $l) {
+                    $doc->linea($l);
+                }
+                $doc->columnas($ultima, $monto);
+            }
+            $doc->negrita()->columnas('Total', $dinero(array_sum(array_column($lista, 'monto'))))->normal();
+        };
+        if ($ver['gastos']) {
+            $movimientos('GASTOS Y SALIDAS', $detalle['salidas']);
         }
-        if ($turno->efectivo_contado !== null) {
-            $diferencia = (float) $turno->diferencia;
-            $doc->columnas('Efectivo contado', $dinero($turno->efectivo_contado))
-                ->columnas($diferencia < 0 ? 'FALTANTE' : ($diferencia > 0 ? 'SOBRANTE' : 'DIFERENCIA'), $dinero(abs($diferencia)));
-        }
-        $doc->normal();
-        if ($turno->efectivo_contado !== null) {
-            // El efectivo no se retira: lo contado es el fondo del siguiente turno
-            $doc->columnas('Queda para el sig. turno', $dinero($turno->efectivo_contado));
+        if ($ver['entradas']) {
+            $movimientos('OTRAS ENTRADAS', $detalle['entradas']);
         }
 
-        $conteo = $turno->arqueos->firstWhere('tipo', 'cierre')?->denominaciones;
-        if ($conteo) {
-            $doc->separador()->linea('Conteo');
-            krsort($conteo, SORT_NUMERIC);
-            foreach ($conteo as $valor => $cantidad) {
-                $doc->columnas("  {$cantidad} x " . $dinero($valor), $dinero((float) $valor * $cantidad));
+        if ($ver['productos'] && $detalle['productos']) {
+            $doc->separador()->negrita()->linea('PRODUCTOS VENDIDOS')->normal();
+            foreach ($detalle['productos'] as $p) {
+                $doc->columnas($cantidad($p['cantidad'], null) . ' x ' . $p['producto'], $dinero($p['total']));
             }
         }
 
-        if ($turno->observaciones_cierre) {
+        if ($ver['efectivo']) {
+            // Corte parcial con cierre ciego: quien imprime sin ver el historial de cierres no ve
+            // cuánto debería haber (igual que en pantalla); el cierre ya contado sí lo muestra
+            $doc->separador()->negrita();
+            if ($turno->estaAbierto() && CajaService::ocultarEsperado()) {
+                $doc->linea('Efectivo esperado: oculto (cierre ciego)');
+            } else {
+                $doc->columnas('Debe haber en caja', $dinero($turno->efectivo_esperado ?? $resumen['efectivo_esperado']));
+            }
+            if ($turno->efectivo_contado !== null) {
+                $diferencia = (float) $turno->diferencia;
+                $doc->columnas('Efectivo contado', $dinero($turno->efectivo_contado))
+                    ->columnas($diferencia < 0 ? 'FALTANTE' : ($diferencia > 0 ? 'SOBRANTE' : 'DIFERENCIA'), $dinero(abs($diferencia)));
+            }
+            $doc->normal();
+            if ($turno->efectivo_contado !== null) {
+                // El efectivo no se retira: lo contado es el fondo del siguiente turno
+                $doc->columnas('Queda para el sig. turno', $dinero($turno->efectivo_contado));
+            }
+        }
+
+        $conteo = $turno->arqueos->firstWhere('tipo', 'cierre')?->denominaciones;
+        if ($ver['conteo'] && $conteo) {
+            $doc->separador()->linea('Conteo');
+            krsort($conteo, SORT_NUMERIC);
+            foreach ($conteo as $valor => $piezas) {
+                $doc->columnas("  {$piezas} x " . $dinero($valor), $dinero((float) $valor * $piezas));
+            }
+        }
+
+        if ($ver['observaciones'] && $turno->observaciones_cierre) {
             $doc->separador()->parrafo("Obs.: {$turno->observaciones_cierre}");
         }
 
         // Lo que el siguiente turno tiene que comprar: solo lo que quedó en su mínimo o debajo.
-        // Se puede apagar en Datos del negocio (la lista sigue en pantalla y en Control de existencias).
-        if ($negocio->ticket_por_comprar) {
-            $cantidad = fn ($v, $u) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.') . ($u ? " {$u}" : '');
+        // Se apaga en Configuración › Ticket de cierre (la lista sigue en pantalla y en Control de existencias).
+        if ($ver['por_comprar']) {
             $doc->separador()->negrita()->linea('POR COMPRAR')->normal();
             if (!$resumen['por_comprar']) {
                 $doc->linea('Nada bajo el mínimo');
@@ -800,10 +882,14 @@ class ImpresionService
             }
         }
 
-        $mitad = intdiv($impresora->ancho_caracteres, 2) - 2;
-        $doc->avanzar(3)
-            ->linea(str_repeat('_', $mitad) . '    ' . str_repeat('_', $mitad))
-            ->linea(str_pad('Cajero', $mitad + 4) . 'Supervisor');
+        if ($ver['firmas']) {
+            $mitad = intdiv($impresora->ancho_caracteres, 2) - 2;
+            $doc->avanzar(3)
+                ->linea(str_repeat('_', $mitad) . '    ' . str_repeat('_', $mitad))
+                ->linea(str_pad('Cajero', $mitad + 4) . 'Supervisor');
+        } else {
+            $doc->avanzar(2);
+        }
 
         return $doc;
     }

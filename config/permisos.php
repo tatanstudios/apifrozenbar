@@ -78,6 +78,7 @@ return [
 
         // Impresoras
         'impresoras.gestionar'      => 'Configurar impresoras',
+        'impresoras.errores'        => 'Ver, reintentar y borrar impresiones con error',
 
         // Reportes
         'reportes.ver'              => 'Ver reportes',
@@ -135,6 +136,7 @@ return [
             'produccion.ver', 'produccion.registrar', 'mermas.registrar',
             'clientes.ver', 'clientes.gestionar', 'cuentas_cobrar.gestionar', 'pedidos.gestionar',
             'gastos.ver', 'gastos.registrar',
+            'impresoras.errores',
             'manuales.ver',
         ],
     ],
@@ -199,6 +201,7 @@ return [
         'gastos.categorias' => 'Crea y edita las categorías de gasto (Gas, Luz, Salarios...).',
 
         'impresoras.gestionar' => 'Configura las impresoras térmicas: conexión (desde la tablet, red o USB), tipo (ESC/POS o Star), papel, qué imprime, cajón, y las pruebas de impresión. Ve las impresiones con error para reintentarlas o borrarlas.',
+        'impresoras.errores' => 'Ve solo las impresiones con error (una comanda o ticket que no salió: impresora apagada, sin papel, fuera del Wi-Fi) y las reintenta o las borra de la lista. No configura impresoras. En la tablet sale en Ajustes › Impresiones con error.',
 
         'reportes.ver' => 'Entra a Reportes: ventas por día, hora, empleado y forma de pago, productos más vendidos, utilidad estimada, cierres de caja, compras, gastos, inventario valorizado, kárdex, producción, mermas y cuentas por cobrar y por pagar. Con este permiso el panel de inicio muestra también la utilidad y el resumen del mes.',
         'reportes.exportar' => 'Descarga los reportes en Excel y PDF. Cada descarga queda en Auditoría.',
