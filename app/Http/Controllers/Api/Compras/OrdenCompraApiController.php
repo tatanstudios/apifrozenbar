@@ -95,7 +95,8 @@ class OrdenCompraApiController extends Controller
             'items.*.producto_id'      => 'required|integer|distinct',
             'items.*.unidad_medida_id' => 'nullable|integer',
             'items.*.cantidad'         => 'required|numeric|gt:0',
-            'items.*.costo_unitario'   => 'required|numeric|min:0',
+            'items.*.costo_total'      => 'nullable|numeric|min:0',
+            'items.*.costo_unitario'   => 'required_without:items.*.costo_total|nullable|numeric|min:0',
         ], [
             'proveedor_id.required'       => 'Elige el proveedor',
             'items.required'              => 'Agrega al menos un producto',

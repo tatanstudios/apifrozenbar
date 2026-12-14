@@ -492,6 +492,25 @@ class ImpresionTest extends TestCase
         $this->putJson('/api/configuracion/orden-menu', ['orden' => []])->assertOk()->assertJsonPath('orden_menu', null);
     }
 
+    public function test_el_admin_elige_que_no_ver_en_la_tablet(): void
+    {
+        $this->actuarComo('cajero');
+        $this->putJson('/api/configuracion/ocultar-admin', ['ocultar' => ['ajustes.menu']])->assertForbidden();
+
+        $this->actuarComo('admin');
+        $r = $this->getJson('/api/configuracion/ocultar-admin')->assertOk()->assertJsonPath('data', []);
+        $this->assertSame('Orden del menú', $r->json('opciones')['Ajustes']['ajustes.menu']);
+        $this->putJson('/api/configuracion/ocultar-admin', ['ocultar' => ['no.existe']])->assertUnprocessable();
+        $this->putJson('/api/configuracion/ocultar-admin', ['ocultar' => ['ajustes.menu', 'inicio.produccion']])->assertOk()
+            ->assertJsonPath('data', ['ajustes.menu', 'inicio.produccion']);
+
+        // La tablet lo lee con la configuración del negocio
+        $this->getJson('/api/configuracion/negocio')->assertOk()->assertJsonPath('data.ocultar_admin', ['ajustes.menu', 'inicio.produccion']);
+
+        $this->putJson('/api/configuracion/ocultar-admin', ['ocultar' => []])->assertOk();
+        $this->getJson('/api/configuracion/negocio')->assertJsonPath('data.ocultar_admin', null);
+    }
+
     public function test_boton_de_prueba_muestra_el_error_de_conexion(): void
     {
         $impresora = $this->impresora();

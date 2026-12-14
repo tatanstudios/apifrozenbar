@@ -80,6 +80,42 @@ class NegocioApiController extends Controller
         ]);
     }
 
+    // GET /configuracion/ocultar-admin (configuracion.gestionar): qué no ve el administrador en la tablet
+    public function ocultarAdmin()
+    {
+        return response()->json([
+            'success'  => 1,
+            'data'     => ConfiguracionNegocio::actual()->ocultar_admin ?? [],
+            'opciones' => ConfiguracionNegocio::OPCIONES_TABLET,
+        ]);
+    }
+
+    // PUT /configuracion/ocultar-admin (configuracion.gestionar). Lista de claves; vacía = ve todo.
+    // Solo le aplica al administrador: los demás roles se manejan con sus permisos
+    public function actualizarOcultarAdmin(Request $request)
+    {
+        $validas = collect(ConfiguracionNegocio::OPCIONES_TABLET)->flatMap(fn ($g) => array_keys($g))->all();
+        $datos = $request->validate([
+            'ocultar'   => 'present|array',
+            'ocultar.*' => ['string', 'distinct', \Illuminate\Validation\Rule::in($validas)],
+        ], [
+            'ocultar.*.in' => 'Una de las opciones no existe',
+        ]);
+
+        $config = ConfiguracionNegocio::actual();
+        $antes  = $config->ocultar_admin;
+        $lista  = array_values($datos['ocultar']);
+        $config->update(['ocultar_admin' => $lista ?: null]);
+
+        AuditoriaService::registrar('configuracion', 'ocultar_admin', $config, ['ocultar_admin' => $antes], ['ocultar_admin' => $lista ?: null]);
+
+        return response()->json([
+            'success' => 1,
+            'message' => 'Guardado: aplica al abrir el menú o Ajustes en la tablet',
+            'data'    => $lista,
+        ]);
+    }
+
     // POST /configuracion/negocio (multipart, por el logo)
     public function actualizar(Request $request)
     {

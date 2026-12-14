@@ -29,6 +29,7 @@ class ConfiguracionNegocio extends Model
         'ticket_cierre',
         'venta_rapida',
         'orden_menu',
+        'ocultar_admin',
         'mensaje_ticket',
     ];
 
@@ -50,10 +51,45 @@ class ConfiguracionNegocio extends Model
         'firmas'             => 'Líneas de firma (cajero y supervisor)',
     ];
 
+    /**
+     * Opciones de la tablet que el administrador puede ocultarse (Configuración › Ocultar en la tablet).
+     * Las claves son las de la app: «inicio.<módulo>» y «ajustes.<sección>».
+     */
+    const OPCIONES_TABLET = [
+        'Menú de inicio' => [
+            'inicio.mesas'      => 'Mesas',
+            'inicio.venta'      => 'Venta rápida',
+            'inicio.comandas'   => 'Comandas enviadas',
+            'inicio.turno'      => 'Caja y turno',
+            'inicio.monitor'    => 'Monitor de cajas',
+            'inicio.ventas'     => 'Ventas',
+            'inicio.clientes'   => 'Clientes',
+            'inicio.pedidos'    => 'Pedidos especiales',
+            'inicio.compras'    => 'Compras',
+            'inicio.gastos'     => 'Gastos',
+            'inicio.inventario' => 'Inventario',
+            'inicio.produccion' => 'Producción',
+            'inicio.catalogo'   => 'Catálogo',
+            'inicio.ajustes'    => 'Ajustes',
+            'inicio.resumen'    => 'Resumen del día',
+        ],
+        'Ajustes' => [
+            'ajustes.mesas'      => 'Mesas y cocina',
+            'ajustes.negocio'    => 'Negocio, cajas y pagos',
+            'ajustes.menu'       => 'Orden del menú',
+            'ajustes.cierre'     => 'Ticket de cierre',
+            'ajustes.impresoras' => 'Impresoras',
+            'ajustes.usuarios'   => 'Usuarios',
+            'ajustes.roles'      => 'Roles y permisos',
+            'ajustes.manuales'   => 'Manuales por rol',
+        ],
+    ];
+
     protected $casts = [
         'ticket_cierre'                  => 'array',
         'venta_rapida'                   => 'array',
         'orden_menu'                     => 'array',
+        'ocultar_admin'                  => 'array',
         'permitir_stock_negativo'        => 'boolean',
         'descuento_max_sin_autorizacion' => 'decimal:2',
         'cierre_ciego'                   => 'boolean',

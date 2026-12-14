@@ -83,6 +83,9 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
         Route::put('/configuracion/ticket-cierre', [NegocioApiController::class, 'actualizarTicketCierre']);
         // Orden de los botones del menú de inicio de la tablet (se lee con GET /configuracion/negocio)
         Route::put('/configuracion/orden-menu', [NegocioApiController::class, 'actualizarOrdenMenu']);
+        // Opciones de la tablet que el administrador no quiere ver (se leen con GET /configuracion/negocio)
+        Route::get('/configuracion/ocultar-admin', [NegocioApiController::class, 'ocultarAdmin']);
+        Route::put('/configuracion/ocultar-admin', [NegocioApiController::class, 'actualizarOcultarAdmin']);
     });
 
     // ── ROLES Y PERMISOS ──────────────────────────────────────

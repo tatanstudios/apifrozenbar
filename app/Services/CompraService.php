@@ -30,7 +30,9 @@ class CompraService
      * Valida y calcula las líneas: producto que se compra, unidad de compra del
      * mismo tipo que la del producto (quintal → libras) y su conversión.
      *
-     * @param array $items [['producto_id', 'unidad_medida_id'?, 'cantidad', 'costo_unitario', 'orden_detalle_id'?], ...]
+     * @param array $items [['producto_id', 'unidad_medida_id'?, 'cantidad', 'costo_total' | 'costo_unitario', 'orden_detalle_id'?], ...]
+     *                      costo_total es lo que se pagó por toda la línea (verduras: 1 bolsa, $20.00);
+     *                      no se multiplica por la cantidad. El costo unitario sale de dividirlo.
      */
     public static function prepararLineas(array $items): array
     {
@@ -44,11 +46,15 @@ class CompraService
             }
 
             $cantidad = round((float) $item['cantidad'], 4);
-            $costo = round((float) $item['costo_unitario'], 4);
+            $conTotal = isset($item['costo_total']) && $item['costo_total'] !== null && $item['costo_total'] !== '';
+            $costoTotal = $conTotal ? round((float) $item['costo_total'], 2) : null;
+            $costo = $conTotal
+                ? ($cantidad > 0 ? round($costoTotal / $cantidad, 4) : 0.0)
+                : round((float) ($item['costo_unitario'] ?? 0), 4);
             if ($cantidad <= 0) {
                 throw new NegocioException("La cantidad de {$producto->nombre} debe ser mayor a 0");
             }
-            if ($costo < 0) {
+            if ($costo < 0 || ($conTotal && $costoTotal < 0)) {
                 throw new NegocioException("El costo de {$producto->nombre} no puede ser negativo");
             }
 
@@ -66,7 +72,7 @@ class CompraService
                 $cantidadBase = round($cantidadBase);
             }
 
-            $subtotal = round($cantidad * $costo, 2);
+            $subtotal = $conTotal ? $costoTotal : round($cantidad * $costo, 2);
 
             return [
                 'producto'         => $producto,

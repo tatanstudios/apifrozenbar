@@ -141,6 +141,24 @@ class ComprasTest extends TestCase
         $this->assertDatabaseHas('movimientos_inventario', ['tipo' => 'compra', 'referencia_tipo' => 'compra', 'producto_id' => $this->cafeMolido->id]);
     }
 
+    public function test_el_costo_total_de_la_linea_no_se_multiplica_por_la_cantidad(): void
+    {
+        $this->actuarComo('encargado_inventario');
+
+        // 2 docenas por $3.60 en total: la compra vale $3.60, no 2 × 3.60
+        $this->comprar(['items' => [['producto_id' => $this->huevo->id, 'unidad_medida_id' => $this->docena, 'cantidad' => 2, 'costo_total' => 3.60]]])
+            ->assertCreated()
+            ->assertJsonPath('compra.total', 3.6)
+            ->assertJsonPath('compra.items.0.costo_unitario', 1.8)
+            ->assertJsonPath('compra.items.0.cantidad_base', 24)
+            ->assertJsonPath('compra.items.0.costo_base', 0.15);
+        $this->assertEquals(24, $this->stock($this->huevo));
+
+        // Sin costo total ni unitario no pasa
+        $this->comprar(['numero_documento' => '00999', 'items' => [['producto_id' => $this->huevo->id, 'cantidad' => 1]]])
+            ->assertUnprocessable();
+    }
+
     public function test_docena_se_convierte_a_unidades_enteras(): void
     {
         $this->actuarComo('encargado_inventario');
