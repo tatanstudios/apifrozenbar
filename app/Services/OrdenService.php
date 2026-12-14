@@ -624,6 +624,11 @@ class OrdenService
                 $comandas->push($comanda);
             }
 
+            // El tiempo de la mesa corre desde el primer envío
+            if (!$orden->enviada_at) {
+                $orden->update(['enviada_at' => now()]);
+            }
+
             return $comandas;
         });
     }

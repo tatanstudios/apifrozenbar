@@ -122,6 +122,8 @@ class MesaApiController extends Controller
             'usuario'     => $o->usuario?->nombre,
             'notas'       => $o->notas,
             'abierta_at'  => $o->abierta_at->format('Y-m-d H:i:s'),
+            // Primera comanda enviada (null = todavía nada enviado): desde ahí corre el tiempo
+            'enviada_at'  => $o->enviada_at?->format('Y-m-d H:i:s'),
             'tickets'     => $o->tickets->map(function (OrdenTicket $t) use ($o) {
                 $items = $o->items->where('ticket_id', $t->id);
                 $vigentes = $items->where('estado', '!=', 'cancelado');
@@ -171,6 +173,7 @@ class MesaApiController extends Controller
                         'id'         => $o->id,
                         'numero'     => $o->numero,
                         'abierta_at' => $o->abierta_at->format('Y-m-d H:i:s'),
+                        'enviada_at' => $o->enviada_at?->format('Y-m-d H:i:s'),
                         'comensales' => $o->comensales,
                         'usuario'    => $o->usuario?->nombre,
                         'tickets'    => $o->tickets->where('estado', 'abierto')->pluck('nombre')->values(),

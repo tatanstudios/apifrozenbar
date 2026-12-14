@@ -373,6 +373,30 @@ class PosTest extends TestCase
         $this->assertSame(['Bebidas heladas'], array_column($res->json('categorias'), 'nombre'));
     }
 
+    // El administrador elige qué sale en Venta rápida, por categoría o por producto; sin nada elegido, todo
+    public function test_venta_rapida_muestra_solo_lo_que_eligio_el_administrador(): void
+    {
+        $heladas = Categoria::create(['nombre' => 'Bebidas heladas', 'estado' => true]);
+        $this->latteHelado->categorias()->sync([$heladas->id]);
+        $marcados = fn () => collect($this->getJson('/api/pos/catalogo')->json('productos'))
+            ->where('en_venta_rapida', true)->pluck('nombre')->sort()->values()->all();
+
+        $this->actuarComo('cajero');
+        $this->assertSame(['Decoración', 'Latte helado', 'Queso'], $marcados());
+        $this->putJson('/api/pos/venta-rapida', ['categorias' => [$heladas->id], 'productos' => []])->assertForbidden();
+
+        $this->actuarComo('admin');
+        $this->putJson('/api/pos/venta-rapida', ['categorias' => [$heladas->id], 'productos' => [$this->queso->id]])->assertOk();
+        $this->assertSame(['Latte helado', 'Queso'], $marcados());
+        $this->getJson('/api/pos/catalogo')->assertJsonPath('venta_rapida.categorias', [$heladas->id]);
+        // El catálogo sigue trayendo todo (pedidos especiales, búsqueda); solo cambia la marca
+        $this->assertCount(3, $this->getJson('/api/pos/catalogo')->json('productos'));
+
+        // Vaciar las dos listas vuelve a mostrar todo el menú
+        $this->putJson('/api/pos/venta-rapida', ['categorias' => [], 'productos' => []])->assertOk();
+        $this->assertSame(['Decoración', 'Latte helado', 'Queso'], $marcados());
+    }
+
     public function test_historial_por_turno_excluye_anuladas_del_total(): void
     {
         $this->actuarComo('admin');
