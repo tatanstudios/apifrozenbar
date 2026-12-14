@@ -26,10 +26,12 @@ class ConfiguracionNegocio extends Model
         'cierre_ciego',
         'aviso_cambio',
         'ticket_por_comprar',
+        'orden_menu',
         'mensaje_ticket',
     ];
 
     protected $casts = [
+        'orden_menu'                     => 'array',
         'permitir_stock_negativo'        => 'boolean',
         'descuento_max_sin_autorizacion' => 'decimal:2',
         'cierre_ciego'                   => 'boolean',

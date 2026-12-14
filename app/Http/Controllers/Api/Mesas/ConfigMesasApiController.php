@@ -31,14 +31,15 @@ class ConfigMesasApiController extends Controller
     {
         return response()->json([
             'success'    => 1,
-            'terminales' => Terminal::with('caja:id,nombre')->orderBy('orden')->orderBy('nombre')->get()->map(fn (Terminal $t) => [
+            // Solo mesas: la terminal de venta rápida de cada caja se crea sola y no se configura
+            'terminales' => Terminal::with('caja:id,nombre')->where('tipo', 'mesa')->orderBy('orden')->orderBy('nombre')->get()->map(fn (Terminal $t) => [
                 ...$t->only(['id', 'nombre', 'tipo', 'zona', 'capacidad', 'orden', 'caja_id', 'activo']),
                 'caja'    => $t->caja?->nombre,
                 'ocupada' => Orden::where('terminal_id', $t->id)->where('estado', 'abierta')->exists(),
                 // Con alguna orden (abierta, cobrada o anulada) ya no se borra: se desactiva
                 'usada'   => Orden::where('terminal_id', $t->id)->exists(),
             ]),
-            'zonas'      => Terminal::whereNotNull('zona')->distinct()->orderBy('zona')->pluck('zona'),
+            'zonas'      => Terminal::where('tipo', 'mesa')->whereNotNull('zona')->distinct()->orderBy('zona')->pluck('zona'),
         ]);
     }
 
@@ -223,7 +224,7 @@ class ConfigMesasApiController extends Controller
     private function grupoArray(GrupoModificador $g): array
     {
         return [
-            ...$g->only(['id', 'nombre', 'obligatorio', 'multiple', 'minimo', 'maximo', 'activo', 'conjunto_id', 'orden']),
+            ...$g->only(['id', 'nombre', 'obligatorio', 'multiple', 'minimo', 'maximo', 'por_pieza', 'activo', 'conjunto_id', 'orden']),
             // «una sola» (exclusiva), obligatoria y activa son de cada opción
             'opciones'  => $g->opciones->map(fn ($o) => [
                 'id' => $o->id, 'nombre' => $o->nombre, 'precio' => (float) $o->precio, 'activo' => $o->activo,
@@ -400,7 +401,9 @@ class ConfigMesasApiController extends Controller
             $grupo = !empty($b['id']) ? GrupoModificador::where('conjunto_id', $conjunto->id)->find($b['id']) : null;
             $minimo = (int) ($b['minimo'] ?? 0);
             $campos = ['nombre' => $b['nombre'], 'minimo' => $minimo, 'maximo' => isset($b['maximo']) ? (int) $b['maximo'] : null,
-                'obligatorio' => $minimo > 0, 'multiple' => true, 'activo' => true, 'conjunto_id' => $conjunto->id, 'orden' => $n];
+                'obligatorio' => $minimo > 0, 'multiple' => true, 'activo' => true, 'conjunto_id' => $conjunto->id, 'orden' => $n,
+                // Cada opción elegida es una pieza del producto (Sodas: 2 Uva = 2 sodas), no un extra
+                'por_pieza' => !empty($b['por_pieza'])];
             $grupo ? $grupo->update($campos) : $grupo = GrupoModificador::create($campos);
             $this->guardarOpciones($grupo, $b['opciones']);
             $conservados[] = $grupo->id;
@@ -434,6 +437,7 @@ class ConfigMesasApiController extends Controller
             'bloques.*.nombre' => 'required|string|max:80',
             'bloques.*.minimo' => 'nullable|integer|min:0|max:50',
             'bloques.*.maximo' => 'nullable|integer|min:1|max:50',
+            'bloques.*.por_pieza' => 'nullable|boolean',
             ...$this->reglasOpciones('bloques.*.opciones'),
         ], [
             'bloques.required'          => 'Agrega al menos un bloque (ej. Tipo de leche)',

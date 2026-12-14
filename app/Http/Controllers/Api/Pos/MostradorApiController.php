@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api\Pos;
 use App\Exceptions\NegocioException;
 use App\Http\Controllers\Api\Mesas\MesaApiController;
 use App\Http\Controllers\Controller;
+use App\Models\Caja;
 use App\Models\Orden;
 use App\Models\OrdenItem;
 use App\Models\OrdenTicket;
 use App\Models\Terminal;
+use App\Services\AuditoriaService;
 use App\Services\ImpresionService;
 use App\Services\OrdenService;
 use Illuminate\Http\Request;
@@ -22,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Cada pedido es una cuenta con el nombre del cliente dentro de la orden abierta de la
  * terminal de mostrador de la caja (tipo "caja"). Así usa todo lo de las mesas:
- * comandas por área, cancelación con aviso CANCELADO, extras, ingredientes, existencia
+ * comandas por área, cancelación con motivo y PIN, extras, ingredientes, existencia
  * apartada y cobro con varias formas de pago (POST /mesas/ordenes/{orden}/cobrar).
  */
 class MostradorApiController extends Controller
@@ -52,10 +54,38 @@ class MostradorApiController extends Controller
         return $validator->validated();
     }
 
+    /**
+     * Terminal de mostrador de la caja. La primera vez que una caja usa la venta rápida se
+     * crea sola ("Mostrador <caja>"), así no hay que configurarla a mano por cada caja.
+     * Si existe pero la desactivaron a propósito, no se revive.
+     */
     private static function terminalDe(int $cajaId): Terminal
     {
-        return Terminal::where('tipo', 'caja')->where('caja_id', $cajaId)->where('activo', true)->first()
-            ?? throw new NegocioException('Esta caja no tiene terminal de mostrador activa: créala en Mesas → Terminales (tipo caja)');
+        $buscar = fn () => Terminal::where('tipo', 'caja')->where('caja_id', $cajaId)
+            ->orderByDesc('activo')->orderBy('id')->first();
+
+        // Candado: dos pedidos a la vez de una caja nueva no crean dos terminales
+        $terminal = $buscar() ?? Cache::lock("mostrador:terminal:{$cajaId}", 10)->block(5, function () use ($buscar, $cajaId) {
+            if ($existente = $buscar()) {
+                return $existente;
+            }
+            $caja = Caja::findOrFail($cajaId);
+            $terminal = Terminal::create([
+                'nombre'  => mb_substr("Mostrador {$caja->nombre}", 0, 60),
+                'tipo'    => 'caja',
+                'zona'    => 'Mostrador',
+                'caja_id' => $caja->id,
+                'activo'  => true,
+                'orden'   => (int) Terminal::max('orden') + 1,
+            ]);
+            AuditoriaService::registrar('mesas', 'crear_terminal', $terminal, null, $terminal->toArray());
+            return $terminal;
+        });
+
+        if (!$terminal->activo) {
+            throw new NegocioException("La terminal de mostrador «{$terminal->nombre}» está desactivada: actívala en Configuración → Mesas");
+        }
+        return $terminal;
     }
 
     /** Pedidos con algo por cobrar de la orden abierta de la terminal (más antiguos primero) */
@@ -107,7 +137,17 @@ class MostradorApiController extends Controller
     {
         $datos = $this->validar($request, ['caja_id' => 'required|integer|exists:cajas,id']);
         $terminal = self::terminalDe((int) $datos['caja_id']);
-        $orden = Orden::where('terminal_id', $terminal->id)->where('estado', 'abierta')->first();
+        // Los pedidos por cobrar de todas las cajas: lo que metió un mesero lo puede seguir o cobrar
+        // otro desde su turno (se cobra en la caja de quien cobra). Los de esta caja van primero
+        $ordenes = Orden::where('estado', 'abierta')
+            ->whereHas('terminal', fn ($q) => $q->where('tipo', 'caja'))
+            ->with('terminal.caja:id,nombre')
+            ->get()
+            ->sortBy(fn ($o) => $o->terminal_id === $terminal->id ? 0 : 1);
+        $pedidos = $ordenes->flatMap(fn ($o) => self::pendientes($o)->map(fn ($p) => $p + [
+            'caja'   => $o->terminal->caja?->nombre ?? $o->terminal->nombre,
+            'propio' => $o->terminal_id === $terminal->id,
+        ]))->values();
 
         // Para avisar al cerrar el turno: mesas que todavía tienen algo por cobrar
         $mesas = Orden::where('estado', 'abierta')->where('terminal_id', '!=', $terminal->id)
@@ -116,7 +156,7 @@ class MostradorApiController extends Controller
 
         return response()->json([
             'success'          => 1,
-            'pedidos'          => self::pendientes($orden),
+            'pedidos'          => $pedidos,
             'mesas_por_cobrar' => $mesas->map(fn ($o) => $o->terminal->nombre)->values(),
         ]);
     }

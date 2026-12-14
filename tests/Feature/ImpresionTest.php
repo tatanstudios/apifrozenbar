@@ -459,6 +459,23 @@ class ImpresionTest extends TestCase
         $this->assertMatchesRegularExpression('/Efectivo esperado\s+\$20\.00/', $this->transporte->texto(1));
     }
 
+    public function test_solo_el_admin_ordena_el_menu_y_todos_lo_leen(): void
+    {
+        $this->actuarComo('cajero');
+        $this->putJson('/api/configuracion/orden-menu', ['orden' => ['turno', 'mesas']])->assertForbidden();
+
+        $this->actuarComo('admin');
+        $this->putJson('/api/configuracion/orden-menu', ['orden' => ['turno', 'turno']])->assertUnprocessable();
+        $this->putJson('/api/configuracion/orden-menu', ['orden' => ['turno', 'mesas']])->assertOk()
+            ->assertJsonPath('orden_menu', ['turno', 'mesas']);
+
+        $this->actuarComo('cajero');
+        $this->getJson('/api/configuracion/negocio')->assertOk()->assertJsonPath('data.orden_menu', ['turno', 'mesas']);
+
+        $this->actuarComo('admin');
+        $this->putJson('/api/configuracion/orden-menu', ['orden' => []])->assertOk()->assertJsonPath('orden_menu', null);
+    }
+
     public function test_boton_de_prueba_muestra_el_error_de_conexion(): void
     {
         $impresora = $this->impresora();
