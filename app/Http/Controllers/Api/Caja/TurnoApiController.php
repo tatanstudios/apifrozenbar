@@ -234,14 +234,7 @@ class TurnoApiController extends Controller
             ? CajaService::totalDenominaciones(array_filter($request->denominaciones, fn ($c) => (int) $c > 0))
             : ($request->filled('fondo_inicial') ? (float) $request->fondo_inicial : ($queQuedo ?? 0.0));
 
-        // Abrir con otro monto (ej. el dueño se llevó dinero sin registrarlo) pide explicar por qué
-        if ($queQuedo !== null && abs($fondo - $queQuedo) >= 0.005 && !trim((string) $request->observaciones)) {
-            return response()->json([
-                'success' => 0,
-                'status'  => 'BUSINESS_RULE',
-                'message' => 'En la caja quedaron $' . number_format($queQuedo, 2) . ' del turno anterior. Si abres con otro monto, escribe en observaciones por qué.',
-            ], 422);
-        }
+        // Abrir con otro monto ya no pide explicación: la auditoría guarda el fondo y lo que quedó
 
         // El turno es de quien inició sesión: cada empleado entra con su usuario y abre su turno
         $responsable = $request->user();

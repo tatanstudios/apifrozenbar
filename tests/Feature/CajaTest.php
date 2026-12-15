@@ -309,15 +309,14 @@ class CajaTest extends TestCase
             ->assertJsonPath('fondo_sugerido', 78)
             ->assertJsonPath('turno_anterior.efectivo_contado', 78);
 
-        // Otro monto sin explicar se rechaza; sin monto, se abre con lo que quedó
-        $this->abrir(0)->assertStatus(422);
+        // Sin monto, se abre con lo que quedó
         $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id])
             ->assertCreated()
             ->assertJsonPath('turno.fondo_inicial', 78);
 
-        // Con observaciones sí se acepta otro monto
+        // Otro monto se acepta sin observaciones; la auditoría guarda lo que quedó
         $this->cerrarTurno($this->turno()->id, ['efectivo_contado' => 78])->assertOk();
-        $this->abrir(20, ['observaciones' => 'El dueño retiró $58'])
+        $this->abrir(20)
             ->assertCreated()
             ->assertJsonPath('turno.fondo_inicial', 20);
     }
