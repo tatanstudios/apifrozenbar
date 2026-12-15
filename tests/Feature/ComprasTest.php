@@ -451,8 +451,9 @@ class ComprasTest extends TestCase
         $res = $this->comprar([
             'numero_documento' => null,
             'items' => [
-                ['descripcion' => 'Hielo en bolsa', 'cantidad' => 3, 'costo_unitario' => 1.50],
-                ['descripcion' => 'Vasos 12 oz', 'cantidad' => 2, 'costo_unitario' => 4.25],
+                // El precio es lo pagado por la línea: no se multiplica por la cantidad
+                ['descripcion' => 'Hielo en bolsa', 'cantidad' => 3, 'costo_total' => 4.50],
+                ['descripcion' => 'Vasos 12 oz', 'cantidad' => 2, 'costo_total' => 8.50],
             ],
         ])->assertCreated();
 
@@ -479,6 +480,6 @@ class ComprasTest extends TestCase
     {
         $this->actuarComo('mesero');
 
-        $this->comprar(['items' => [['descripcion' => '', 'cantidad' => 1, 'costo_unitario' => 2]]])->assertStatus(422);
+        $this->comprar(['items' => [['descripcion' => '', 'cantidad' => 1, 'costo_total' => 2]]])->assertStatus(422);
     }
 }
