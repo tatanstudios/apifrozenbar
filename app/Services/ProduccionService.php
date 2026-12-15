@@ -436,7 +436,7 @@ class ProduccionService
      * Anula una producción: saca el producto terminado y devuelve los insumos a
      * su costo de consumo.
      */
-    public static function anularProduccion(Produccion $produccion, string $motivo, Administrador $usuario): Produccion
+    public static function anularProduccion(Produccion $produccion, ?string $motivo, Administrador $usuario): Produccion
     {
         return DB::transaction(function () use ($produccion, $motivo, $usuario) {
             $produccion = Produccion::whereKey($produccion->id)->lockForUpdate()->first();
@@ -449,14 +449,14 @@ class ProduccionService
             foreach ($movimientos->where('tipo', 'produccion') as $m) {
                 InventarioService::aplicarMovimiento(
                     productoId: $m->producto_id, tipo: 'salida', cantidad: (float) $m->cantidad,
-                    motivo: "Anulación de producción {$produccion->numero}: {$motivo}",
+                    motivo: "Anulación de producción {$produccion->numero}" . ($motivo ? ": {$motivo}" : ''),
                     referenciaTipo: 'produccion', referenciaId: $produccion->id, usuarioId: $usuario->id,
                 );
             }
             foreach ($movimientos->where('tipo', 'consumo_produccion') as $m) {
                 InventarioService::aplicarMovimiento(
                     productoId: $m->producto_id, tipo: 'anulacion', cantidad: (float) $m->cantidad,
-                    motivo: "Anulación de producción {$produccion->numero}: {$motivo}",
+                    motivo: "Anulación de producción {$produccion->numero}" . ($motivo ? ": {$motivo}" : ''),
                     referenciaTipo: 'produccion', referenciaId: $produccion->id, usuarioId: $usuario->id,
                     costoUnitario: (float) $m->costo_unitario,
                 );
@@ -553,7 +553,7 @@ class ProduccionService
         });
     }
 
-    public static function anularMerma(Merma $merma, string $motivo, Administrador $usuario): Merma
+    public static function anularMerma(Merma $merma, ?string $motivo, Administrador $usuario): Merma
     {
         return DB::transaction(function () use ($merma, $motivo, $usuario) {
             $merma = Merma::whereKey($merma->id)->lockForUpdate()->first();
@@ -564,7 +564,7 @@ class ProduccionService
             if ($merma->producto->controla_stock) {
                 InventarioService::aplicarMovimiento(
                     productoId: $merma->producto_id, tipo: 'anulacion', cantidad: (float) $merma->cantidad,
-                    motivo: "Anulación de merma: {$motivo}", referenciaTipo: 'merma', referenciaId: $merma->id,
+                    motivo: "Anulación de merma" . ($motivo ? ": {$motivo}" : ''), referenciaTipo: 'merma', referenciaId: $merma->id,
                     usuarioId: $usuario->id, costoUnitario: (float) $merma->costo_unitario,
                 );
             }

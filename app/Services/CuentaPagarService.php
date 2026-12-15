@@ -157,7 +157,7 @@ class CuentaPagarService
      * Anula un pago: si salió de caja, el turno debe seguir abierto y el dinero
      * vuelve a la gaveta. Las cuentas recuperan su saldo.
      */
-    public static function anularPago(PagoProveedor $pago, string $motivo, Administrador $usuario): PagoProveedor
+    public static function anularPago(PagoProveedor $pago, ?string $motivo, Administrador $usuario): PagoProveedor
     {
         return DB::transaction(function () use ($pago, $motivo, $usuario) {
             $pago = PagoProveedor::whereKey($pago->id)->lockForUpdate()->first();
@@ -170,7 +170,7 @@ class CuentaPagarService
                 if (!$turno?->estaAbierto()) {
                     throw new NegocioException('El pago salió de un turno de caja ya cerrado: no se puede anular');
                 }
-                CajaService::anularPorDocumento($turno, 'pago_proveedor', $pago->id, "Pago {$pago->numero} anulado: {$motivo}", $usuario->id);
+                CajaService::anularPorDocumento($turno, 'pago_proveedor', $pago->id, "Pago {$pago->numero} anulado" . ($motivo ? ": {$motivo}" : ''), $usuario->id);
             }
 
             foreach ($pago->detalles as $d) {
@@ -242,7 +242,7 @@ class CuentaPagarService
         });
     }
 
-    public static function anularNotaCredito(NotaCreditoProveedor $nota, string $motivo, Administrador $usuario): NotaCreditoProveedor
+    public static function anularNotaCredito(NotaCreditoProveedor $nota, ?string $motivo, Administrador $usuario): NotaCreditoProveedor
     {
         return DB::transaction(function () use ($nota, $motivo, $usuario) {
             $nota = NotaCreditoProveedor::whereKey($nota->id)->lockForUpdate()->first();

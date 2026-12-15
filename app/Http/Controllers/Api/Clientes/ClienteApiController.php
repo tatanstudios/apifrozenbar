@@ -296,9 +296,7 @@ class ClienteApiController extends Controller
     public function anularAbono(Request $request, Abono $abono)
     {
         $validator = validator($request->all(), [
-            'motivo'           => 'required|string|max:300',
-        ], [
-            'motivo.required' => 'Indica el motivo de la anulación',
+            'motivo'           => 'nullable|string|max:300', // opcional
         ]);
         if ($validator->fails()) {
             return $this->errorValidacion($validator);

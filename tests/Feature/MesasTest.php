@@ -638,10 +638,10 @@ class MesasTest extends TestCase
         $orden = $this->abrir($this->mesa1)['id'];
         $this->agregar($orden, [['producto_id' => $this->sandwich->id, 'cantidad' => 1]]);
 
-        $this->postJson("/api/mesas/ordenes/{$orden}/cerrar")->assertStatus(422);
-        $this->postJson("/api/mesas/ordenes/{$orden}/cerrar", ['motivo' => 'Se fueron sin consumir'])->assertStatus(403);
+        // El motivo es opcional; sin «pos.anular» igual pide autorización
+        $this->postJson("/api/mesas/ordenes/{$orden}/cerrar")->assertStatus(403);
         Sanctum::actingAs($admin, ['*'], 'sanctum');
-        $this->postJson("/api/mesas/ordenes/{$orden}/cerrar", ['motivo' => 'Se fueron sin consumir'])->assertOk();
+        $this->postJson("/api/mesas/ordenes/{$orden}/cerrar")->assertOk();
         $this->assertSame('cancelada', Orden::find($orden)->estado);
 
         // Mesa vacía: se libera sin autorización

@@ -186,7 +186,6 @@ class CajaTest extends TestCase
         $this->abrir(50)->assertCreated();
         $id = $this->movimiento('ingreso', 20)->json('movimiento.id');
 
-        $this->postJson("/api/caja/movimientos/{$id}/anular", [])->assertStatus(422); // motivo obligatorio
         $this->postJson("/api/caja/movimientos/{$id}/anular", ['motivo' => 'Se registró dos veces'])->assertOk();
         $this->postJson("/api/caja/movimientos/{$id}/anular", ['motivo' => 'Otra vez'])->assertStatus(422);
 

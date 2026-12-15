@@ -347,7 +347,7 @@ class CompraService
      * Anula una compra: saca del inventario lo que entró y anula su cuenta.
      * Si ya tiene pagos, primero hay que anularlos.
      */
-    public static function anular(Compra $compra, string $motivo, Administrador $usuario): Compra
+    public static function anular(Compra $compra, ?string $motivo, Administrador $usuario): Compra
     {
         return DB::transaction(function () use ($compra, $motivo, $usuario) {
             $compra = Compra::whereKey($compra->id)->lockForUpdate()->first();
@@ -366,7 +366,7 @@ class CompraService
                     if ($pago->detalles()->where('cuenta_pagar_id', '!=', $cuenta->id)->exists() || $compra->condicion !== 'contado') {
                         throw new NegocioException("La compra tiene pagos registrados ({$pago->numero}): anula primero los pagos");
                     }
-                    CuentaPagarService::anularPago($pago, "Anulación de compra {$compra->numero}: {$motivo}", $usuario);
+                    CuentaPagarService::anularPago($pago, "Anulación de compra {$compra->numero}" . ($motivo ? ": {$motivo}" : ''), $usuario);
                 }
                 $cuenta->refresh();
             }
@@ -378,7 +378,7 @@ class CompraService
                     productoId:     $entrada->producto_id,
                     tipo:           'salida',
                     cantidad:       (float) $entrada->cantidad,
-                    motivo:         "Anulación de compra {$compra->numero}: {$motivo}",
+                    motivo:         "Anulación de compra {$compra->numero}" . ($motivo ? ": {$motivo}" : ''),
                     referenciaTipo: 'compra',
                     referenciaId:   $compra->id,
                     usuarioId:      $usuario->id,

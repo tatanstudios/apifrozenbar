@@ -499,9 +499,6 @@ class OrdenService
             return null;
         }
 
-        if (!$motivo) {
-            throw new NegocioException('Indica por qué se cancela un producto que ya se envió a preparar');
-        }
         $autorizador = AutorizacionService::autorizar($usuario, 'pos.anular', 'Cancelar un producto ya enviado necesita autorización del administrador');
 
         $cancelado = DB::transaction(function () use ($item, $usuario, $motivo, $autorizador, $parcial, $total, $cantidad) {
@@ -536,7 +533,7 @@ class OrdenService
      * cancela lo que no se ha cobrado y avisa al área.
      * @return array ['items' => OrdenItem[] cancelados, 'autorizador' => Administrador]
      */
-    public static function anularComanda(Comanda $comanda, Administrador $usuario, string $motivo): array
+    public static function anularComanda(Comanda $comanda, Administrador $usuario, ?string $motivo): array
     {
         if ($comanda->estado === 'cancelada') {
             throw new NegocioException('La comanda ya está anulada');
@@ -574,7 +571,7 @@ class OrdenService
         }
     }
 
-    private static function auditarCancelacion(OrdenItem $item, Administrador $autorizador, string $motivo): void
+    private static function auditarCancelacion(OrdenItem $item, Administrador $autorizador, ?string $motivo): void
     {
         AuditoriaService::registrar('mesas', 'cancelar_item', $item, ['estado' => 'enviado'], [
             'producto'       => $item->descripcion(),
@@ -855,9 +852,6 @@ class OrdenService
 
         $autorizador = null;
         if ($porCobrar->isNotEmpty()) {
-            if (!$motivo) {
-                throw new NegocioException('La mesa tiene productos sin cobrar: indica por qué se cancelan');
-            }
             $autorizador = AutorizacionService::autorizar($usuario, 'pos.anular', 'Cancelar productos sin cobrar necesita autorización del administrador');
         }
 

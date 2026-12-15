@@ -344,7 +344,7 @@ class PosTest extends TestCase
         $this->assertSame('abierto', Pedido::find($pedido['id'])->estado);
     }
 
-    public function test_cancelar_precuenta_con_motivo(): void
+    public function test_cancelar_precuenta_sin_motivo(): void
     {
         $this->actuarComo('cajero');
         $id = $this->postJson('/api/pos/pedidos', [
@@ -352,8 +352,8 @@ class PosTest extends TestCase
             'items' => [['producto_id' => $this->latteHelado->id, 'cantidad' => 1]],
         ])->json('pedido.id');
 
-        $this->postJson("/api/pos/pedidos/{$id}/cancelar", [])->assertStatus(422);
-        $this->postJson("/api/pos/pedidos/{$id}/cancelar", ['motivo' => 'Se fue'])->assertOk();
+        // El motivo es opcional
+        $this->postJson("/api/pos/pedidos/{$id}/cancelar", [])->assertOk();
         $this->assertSame('cancelado', Pedido::find($id)->estado);
     }
 

@@ -219,7 +219,7 @@ class CompraApiController extends Controller
     // POST /compras/{compra}/anular
     public function anular(Request $request, Compra $compra)
     {
-        $validator = validator($request->all(), ['motivo' => 'required|string|max:300'], ['motivo.required' => 'Indica el motivo de la anulación']);
+        $validator = validator($request->all(), ['motivo' => 'nullable|string|max:300']); // motivo opcional
         if ($validator->fails()) {
             return $this->errorValidacion($validator);
         }
@@ -352,7 +352,7 @@ class CompraApiController extends Controller
     // POST /cuentas-pagar/pagos/{pago}/anular
     public function anularPago(Request $request, PagoProveedor $pago)
     {
-        $validator = validator($request->all(), ['motivo' => 'required|string|max:300'], ['motivo.required' => 'Indica el motivo de la anulación']);
+        $validator = validator($request->all(), ['motivo' => 'nullable|string|max:300']); // motivo opcional
         if ($validator->fails()) {
             return $this->errorValidacion($validator);
         }
@@ -394,7 +394,7 @@ class CompraApiController extends Controller
     // POST /cuentas-pagar/notas-credito/{nota}/anular {motivo}
     public function anularNotaCredito(Request $request, NotaCreditoProveedor $nota)
     {
-        $validator = validator($request->all(), ['motivo' => 'required|string|max:300'], ['motivo.required' => 'Indica el motivo de la anulación']);
+        $validator = validator($request->all(), ['motivo' => 'nullable|string|max:300']); // motivo opcional
         if ($validator->fails()) {
             return $this->errorValidacion($validator);
         }

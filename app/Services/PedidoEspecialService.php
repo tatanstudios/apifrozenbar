@@ -168,7 +168,7 @@ class PedidoEspecialService
      * abierto con la forma de pago indicada; si no, el anticipo queda en caja
      * (el cliente lo perdió según la política del negocio).
      */
-    public static function cancelar(Pedido $pedido, string $motivo, bool $devolverAnticipo, ?int $cajaId, ?int $metodoPagoId, Administrador $usuario): Pedido
+    public static function cancelar(Pedido $pedido, ?string $motivo, bool $devolverAnticipo, ?int $cajaId, ?int $metodoPagoId, Administrador $usuario): Pedido
     {
         return DB::transaction(function () use ($pedido, $motivo, $devolverAnticipo, $cajaId, $metodoPagoId, $usuario) {
             $pedido = Pedido::whereKey($pedido->id)->lockForUpdate()->first();

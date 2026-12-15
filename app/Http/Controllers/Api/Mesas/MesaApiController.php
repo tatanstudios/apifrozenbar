@@ -384,11 +384,10 @@ class MesaApiController extends Controller
     // POST /mesas/comandas/{comanda}/anular {motivo, autorizacion?}: cancela toda la comanda
     public function anularComanda(Request $request, Comanda $comanda)
     {
-        [$datos, $error] = $this->validar($request, ['motivo' => 'required|string|max:300'],
-            ['motivo.required' => 'Indica por qué se anula la comanda']);
+        [$datos, $error] = $this->validar($request, ['motivo' => 'nullable|string|max:300']); // opcional
         if ($error) return $error;
 
-        OrdenService::anularComanda($comanda, $request->user(), $datos['motivo']);
+        OrdenService::anularComanda($comanda, $request->user(), $datos['motivo'] ?? null);
 
         return response()->json([
             'success'   => 1,

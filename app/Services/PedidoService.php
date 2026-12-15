@@ -67,7 +67,7 @@ class PedidoService
         });
     }
 
-    public static function cancelar(Pedido $pedido, string $motivo, Administrador $usuario): Pedido
+    public static function cancelar(Pedido $pedido, ?string $motivo, Administrador $usuario): Pedido
     {
         return DB::transaction(function () use ($pedido, $motivo, $usuario) {
             $pedido = Pedido::whereKey($pedido->id)->lockForUpdate()->first();

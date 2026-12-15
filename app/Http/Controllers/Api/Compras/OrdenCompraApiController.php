@@ -134,8 +134,8 @@ class OrdenCompraApiController extends Controller
     public function accion(Request $request, OrdenCompra $orden, string $accion)
     {
         $validator = validator($request->all(), [
-            'motivo' => $accion === 'enviar' ? 'nullable|string|max:300' : 'required|string|max:300',
-        ], ['motivo.required' => 'Indica el motivo']);
+            'motivo' => 'nullable|string|max:300', // opcional también al cancelar o cerrar
+        ]);
         if ($validator->fails()) {
             return $this->errorValidacion($validator);
         }

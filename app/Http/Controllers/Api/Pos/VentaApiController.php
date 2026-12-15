@@ -234,9 +234,7 @@ class VentaApiController extends Controller
     public function anular(Request $request, Venta $venta)
     {
         $validator = validator($request->all(), [
-            'motivo'           => 'required|string|max:300',
-        ], [
-            'motivo.required' => 'Indica el motivo de la anulación',
+            'motivo'           => 'nullable|string|max:300', // opcional
         ]);
         if ($validator->fails()) {
             return $this->errorValidacion($validator);

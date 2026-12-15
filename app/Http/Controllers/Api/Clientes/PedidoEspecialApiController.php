@@ -214,12 +214,10 @@ class PedidoEspecialApiController extends Controller
         abort_if($pedido->tipo !== 'especial', 404);
 
         $validator = validator($request->all(), [
-            'motivo'            => 'required|string|max:300',
+            'motivo'            => 'nullable|string|max:300', // opcional
             'devolver_anticipo' => 'nullable|boolean',
             'caja_id'           => 'nullable|integer|exists:cajas,id',
             'metodo_pago_id'    => 'nullable|integer|exists:metodos_pago,id',
-        ], [
-            'motivo.required' => 'Indica por qué se cancela el pedido',
         ]);
         if ($validator->fails()) {
             return $this->errorValidacion($validator);

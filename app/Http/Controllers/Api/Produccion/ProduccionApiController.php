@@ -287,7 +287,7 @@ class ProduccionApiController extends Controller
 
     public function anular(Request $request, Produccion $produccion)
     {
-        $validator = validator($request->all(), ['motivo' => 'required|string|max:300'], ['motivo.required' => 'Indica el motivo de la anulación']);
+        $validator = validator($request->all(), ['motivo' => 'nullable|string|max:300']); // motivo opcional
         if ($validator->fails()) {
             return $this->errorValidacion($validator);
         }
@@ -371,7 +371,7 @@ class ProduccionApiController extends Controller
 
     public function anularMerma(Request $request, Merma $merma)
     {
-        $validator = validator($request->all(), ['motivo' => 'required|string|max:300'], ['motivo.required' => 'Indica el motivo de la anulación']);
+        $validator = validator($request->all(), ['motivo' => 'nullable|string|max:300']); // motivo opcional
         if ($validator->fails()) {
             return $this->errorValidacion($validator);
         }

@@ -190,8 +190,8 @@ class DiaCompletoTest extends TestCase
         $this->assertSame(2, Comanda::where('orden_id', $orden['id'])->count(), 'Una comanda para cocina y otra para barra');
 
         $sandwich = OrdenItem::where('orden_id', $orden['id'])->where('producto_id', $this->p['sandwich']->id)->value('id');
-        $this->postJson("/api/mesas/items/{$sandwich}/quitar", ['motivo' => 'Se fue uno', 'cantidad' => 1])->assertStatus(403);
-        $this->postJson("/api/mesas/items/{$sandwich}/quitar", ['motivo' => 'Se fue uno', 'cantidad' => 1, 'autorizacion' => '4321'])->assertOk();
+        // El mesero cancela lo ya enviado sin PIN ni motivo
+        $this->postJson("/api/mesas/items/{$sandwich}/quitar", ['cantidad' => 1])->assertOk();
 
         $t2 = $this->postJson("/api/mesas/ordenes/{$orden['id']}/tickets", ['nombre' => 'Señora'])->assertSuccessful()->json('ticket.id')
             ?? collect($this->getJson("/api/mesas/terminales/{$mesa1->id}")->json('orden.tickets'))->last()['id'];
@@ -224,8 +224,8 @@ class DiaCompletoTest extends TestCase
         $this->assertSame('cancelada', Orden::find($orden2['id'])->estado, 'Sin nada cobrado, la orden queda cancelada y la mesa libre');
 
         // ── 7. Anular el frappé ──
-        $this->postJson("/api/pos/ventas/{$v2['id']}/anular", ['motivo' => 'Cobro equivocado'])->assertStatus(403);
-        $this->postJson("/api/pos/ventas/{$v2['id']}/anular", ['motivo' => 'Cobro equivocado', 'autorizacion' => '4321'])->assertOk();
+        // El mesero anula sin PIN y sin motivo
+        $this->postJson("/api/pos/ventas/{$v2['id']}/anular")->assertOk();
 
         // ── 8. Devolución de 2 lattes helados ──
         $detalleLatte = collect($v1['detalles'])->firstWhere('producto_id', $this->p['helado']->id)['id'];

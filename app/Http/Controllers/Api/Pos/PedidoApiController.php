@@ -120,9 +120,7 @@ class PedidoApiController extends Controller
     // POST /pos/pedidos/{pedido}/cancelar
     public function cancelar(Request $request, Pedido $pedido)
     {
-        $validator = validator($request->all(), ['motivo' => 'required|string|max:300'], [
-            'motivo.required' => 'Indica por qué se cancela la precuenta',
-        ]);
+        $validator = validator($request->all(), ['motivo' => 'nullable|string|max:300']); // opcional
         if ($validator->fails()) {
             return $this->errorValidacion($validator);
         }

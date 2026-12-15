@@ -129,7 +129,7 @@ class GastoService
      * Anula un gasto. Si salió de la caja, su turno debe seguir abierto y el
      * dinero vuelve a la gaveta.
      */
-    public static function anular(Gasto $gasto, string $motivo, Administrador $usuario): Gasto
+    public static function anular(Gasto $gasto, ?string $motivo, Administrador $usuario): Gasto
     {
         $autorizador = AutorizacionService::autorizar($usuario, 'pos.anular', 'Anular un gasto necesita autorización del administrador');
 
@@ -144,7 +144,7 @@ class GastoService
                 if (!$turno?->estaAbierto()) {
                     throw new NegocioException('El gasto salió de un turno de caja ya cerrado: no se puede anular');
                 }
-                CajaService::anularPorDocumento($turno, 'gasto', $gasto->id, "Gasto {$gasto->numero} anulado: {$motivo}", $usuario->id);
+                CajaService::anularPorDocumento($turno, 'gasto', $gasto->id, "Gasto {$gasto->numero} anulado" . ($motivo ? ": {$motivo}" : ''), $usuario->id);
             }
 
             $gasto->update(['anulado' => true, 'anulado_por' => $usuario->id, 'anulado_at' => now(), 'motivo_anulacion' => $motivo]);

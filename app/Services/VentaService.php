@@ -645,7 +645,7 @@ class VentaService
      * Anula una venta del turno abierto: devuelve el stock, revierte el dinero en
      * caja y deja constancia de quién, por qué y quién autorizó.
      */
-    public static function anular(Venta $venta, string $motivo, Administrador $usuario): Venta
+    public static function anular(Venta $venta, ?string $motivo, Administrador $usuario): Venta
     {
         $autorizador = AutorizacionService::autorizar($usuario, 'pos.anular', 'Anular una venta necesita autorización del administrador');
 
@@ -675,7 +675,7 @@ class VentaService
                     productoId:     $salida->producto_id,
                     tipo:           'anulacion',
                     cantidad:       (float) $salida->cantidad,
-                    motivo:         "Anulación de venta {$venta->numero}: {$motivo}",
+                    motivo:         "Anulación de venta {$venta->numero}" . ($motivo ? ": {$motivo}" : ''),
                     referenciaTipo: 'venta',
                     referenciaId:   $venta->id,
                     usuarioId:      $usuario->id,
@@ -685,7 +685,7 @@ class VentaService
 
             CuentaCobrarService::anularDeVenta($venta);
 
-            CajaService::anularPorDocumento($turno, 'venta', $venta->id, "Venta {$venta->numero} anulada: {$motivo}", $usuario->id);
+            CajaService::anularPorDocumento($turno, 'venta', $venta->id, "Venta {$venta->numero} anulada" . ($motivo ? ": {$motivo}" : ''), $usuario->id);
 
             $venta->update([
                 'estado'                   => 'anulada',

@@ -203,7 +203,7 @@ class CajaService
     /**
      * Anula un ingreso o egreso manual (los de ventas se revierten desde su documento).
      */
-    public static function anularMovimiento(MovimientoCaja $movimiento, string $motivo, int $usuarioId): MovimientoCaja
+    public static function anularMovimiento(MovimientoCaja $movimiento, ?string $motivo, int $usuarioId): MovimientoCaja
     {
         return DB::transaction(function () use ($movimiento, $motivo, $usuarioId) {
             $turno = TurnoCaja::whereKey($movimiento->turno_id)->lockForUpdate()->first();
@@ -244,7 +244,7 @@ class CajaService
      * abierto y que la gaveta no quede con efectivo negativo.
      * Debe llamarse dentro de una transacción.
      */
-    public static function anularPorDocumento(TurnoCaja $turno, string $documentoTipo, int $documentoId, string $motivo, int $usuarioId): void
+    public static function anularPorDocumento(TurnoCaja $turno, string $documentoTipo, int $documentoId, ?string $motivo, int $usuarioId): void
     {
         $turno = TurnoCaja::whereKey($turno->id)->lockForUpdate()->first();
 

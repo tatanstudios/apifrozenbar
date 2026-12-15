@@ -235,7 +235,7 @@ class CuentaCobrarService
      * Anula un abono del turno abierto: el dinero sale de caja y las cuentas
      * vuelven a quedar con el saldo que tenían.
      */
-    public static function anularAbono(Abono $abono, string $motivo, Administrador $usuario): Abono
+    public static function anularAbono(Abono $abono, ?string $motivo, Administrador $usuario): Abono
     {
         $autorizador = AutorizacionService::autorizar($usuario, 'pos.anular', 'Anular un abono necesita autorización del administrador');
 
@@ -251,7 +251,7 @@ class CuentaCobrarService
                 throw new NegocioException('Solo se anulan abonos del turno abierto');
             }
 
-            CajaService::anularPorDocumento($turno, 'abono', $abono->id, "Abono {$abono->numero} anulado: {$motivo}", $usuario->id);
+            CajaService::anularPorDocumento($turno, 'abono', $abono->id, "Abono {$abono->numero} anulado" . ($motivo ? ": {$motivo}" : ''), $usuario->id);
 
             foreach ($abono->detalles as $detalle) {
                 $cuenta = CuentaCobrar::whereKey($detalle->cuenta_cobrar_id)->lockForUpdate()->first();

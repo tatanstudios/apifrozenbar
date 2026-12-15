@@ -304,9 +304,8 @@ class TurnoApiController extends Controller
     // POST /caja/movimientos/{movimiento}/anular
     public function anularMovimiento(Request $request, MovimientoCaja $movimiento)
     {
-        $validator = validator($request->all(), ['motivo' => 'required|string|max:300'], [
-            'motivo.required' => 'Indica el motivo de la anulación',
-        ]);
+        // Motivo opcional
+        $validator = validator($request->all(), ['motivo' => 'nullable|string|max:300']);
         if ($validator->fails()) {
             return $this->errorValidacion($validator);
         }
