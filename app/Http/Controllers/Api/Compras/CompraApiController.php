@@ -172,7 +172,8 @@ class CompraApiController extends Controller
     {
         $validator = validator($request->all(), [
             'uuid'                     => 'required|uuid',
-            'proveedor_id'             => 'required|integer|exists:proveedores,id',
+            // Opcional en compras de contado: sin proveedor se registra a «Sin proveedor»
+            'proveedor_id'             => 'nullable|required_if:condicion,credito|integer|exists:proveedores,id',
             'orden_compra_id'          => 'nullable|integer',
             'fecha'                    => 'required|date',
             'tipo_documento'           => 'required|in:factura,ccf,ticket,otro',
@@ -196,7 +197,7 @@ class CompraApiController extends Controller
             'pago.metodo_pago_id'      => 'nullable|integer|exists:metodos_pago,id',
             'pago.referencia'          => 'nullable|string|max:100',
         ], [
-            'proveedor_id.required'    => 'Elige el proveedor',
+            'proveedor_id.required_if' => 'Elige el proveedor para una compra al crédito',
             'fecha.required'           => 'Indica la fecha de la compra',
             'condicion.required'       => 'Indica si es de contado o al crédito',
             'items.required'           => 'Agrega al menos un producto',

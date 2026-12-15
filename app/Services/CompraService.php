@@ -26,6 +26,9 @@ use Illuminate\Support\Str;
  */
 class CompraService
 {
+    /** Proveedor al que se registran las compras de contado sin proveedor elegido */
+    public const SIN_PROVEEDOR = 'Sin proveedor';
+
     /**
      * Valida y calcula las líneas: producto que se compra, unidad de compra del
      * mismo tipo que la del producto (quintal → libras) y su conversión.
@@ -233,7 +236,18 @@ class CompraService
             return $existente;
         }
 
-        $proveedor = Proveedor::find($datos['proveedor_id']);
+        if (empty($datos['proveedor_id'])) {
+            if ($datos['condicion'] === 'credito') {
+                throw new NegocioException('Elige el proveedor para una compra al crédito');
+            }
+            // De contado sin proveedor: se agrupa en un proveedor genérico
+            $proveedor = Proveedor::firstOrCreate(['nombre' => self::SIN_PROVEEDOR], ['dias_credito' => 0, 'activo' => true]);
+            if (!$proveedor->activo) {
+                $proveedor->update(['activo' => true]);
+            }
+        } else {
+            $proveedor = Proveedor::find($datos['proveedor_id']);
+        }
         if (!$proveedor || !$proveedor->activo) {
             throw new NegocioException('El proveedor no existe o está desactivado');
         }

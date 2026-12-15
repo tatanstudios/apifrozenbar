@@ -482,4 +482,22 @@ class ComprasTest extends TestCase
 
         $this->comprar(['items' => [['descripcion' => '', 'cantidad' => 1, 'costo_total' => 2]]])->assertStatus(422);
     }
+
+    public function test_compra_de_contado_sin_proveedor(): void
+    {
+        $this->actuarComo('mesero');
+
+        $res = $this->comprar([
+            'proveedor_id' => null, 'numero_documento' => null, 'condicion' => 'contado',
+            'pago'  => ['origen' => 'caja', 'caja_id' => $this->caja->id],
+            'items' => [['descripcion' => 'Hielo', 'cantidad' => 1, 'costo_total' => 5]],
+        ])->assertCreated();
+        $this->assertSame('Sin proveedor', $res->json('compra.proveedor'));
+
+        // Al crédito sí hace falta saber a quién se le debe
+        $this->comprar([
+            'proveedor_id' => null, 'numero_documento' => null,
+            'items' => [['descripcion' => 'Hielo', 'cantidad' => 1, 'costo_total' => 5]],
+        ])->assertStatus(422);
+    }
 }
