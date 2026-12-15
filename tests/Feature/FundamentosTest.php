@@ -71,18 +71,18 @@ class FundamentosTest extends TestCase
     {
         $mesero = $this->crearUsuario('mesero');
         $admin = $this->crearUsuario('admin', ['pin' => '9876']);
-        $this->assertSame($admin->id, AutorizacionService::autorizar($admin, 'pos.devolver', 'Devolver')->id);
+        $this->assertSame($admin->id, AutorizacionService::autorizar($admin, 'pos.descuento.autorizar', 'Descuento')->id);
 
         // El mesero anula solo (tiene «pos.anular»)
         $this->assertSame($mesero->id, AutorizacionService::autorizar($mesero, 'pos.anular', 'Anular')->id);
 
-        // Devolver no puede solo, pero sí con el PIN del administrador
+        // Autorizar descuentos grandes no puede solo, pero sí con el PIN del administrador
         request()->merge(['autorizacion' => '9876']);
-        $this->assertSame($admin->id, AutorizacionService::autorizar($mesero, 'pos.devolver', 'Devolver')->id);
+        $this->assertSame($admin->id, AutorizacionService::autorizar($mesero, 'pos.descuento.autorizar', 'Descuento')->id);
 
         request()->merge(['autorizacion' => null]);
         $this->expectException(AutorizacionRequeridaException::class);
-        AutorizacionService::autorizar($mesero, 'pos.devolver', 'Devolver');
+        AutorizacionService::autorizar($mesero, 'pos.descuento.autorizar', 'Descuento');
     }
 
     public function test_crear_usuario_no_pide_pin(): void

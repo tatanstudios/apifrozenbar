@@ -128,10 +128,10 @@ return [
     'roles' => [
         // Abre su turno y atiende todo el día: ventas, mesas, caja, compras, gastos,
         // inventario (entradas y salidas), producción y mermas. Lo que no hace:
-        // devolver, ajustar inventario, reabrir turnos, reportes y configuración (anular sí, sin PIN)
+        // ajustar inventario, reabrir turnos, reportes y configuración (anular y devolver sí, sin PIN)
         'mesero' => [
             'dashboard.ver',
-            'pos.vender', 'pos.descuento', 'pos.anular', 'pos.historial', 'pos.precuentas', 'pos.ver_existencias',
+            'pos.vender', 'pos.descuento', 'pos.anular', 'pos.devolver', 'pos.historial', 'pos.precuentas', 'pos.ver_existencias',
             'caja.abrir', 'caja.cerrar', 'caja.movimientos', 'caja.arqueo', 'caja.turno_compartido',
             'productos.ver', 'inventario.ver', 'inventario.registrar', 'inventario.kardex',
             'proveedores.gestionar', 'compras.ver', 'compras.gestionar', 'cuentas_pagar.gestionar',
