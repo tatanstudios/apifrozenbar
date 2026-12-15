@@ -19,6 +19,7 @@ return [
 
         // Punto de venta
         'pos.vender'                => 'Registrar ventas en el POS',
+        'pos.venta_rapida'          => 'Ver el botón Venta rápida (mostrador)',
         'pos.descuento'             => 'Aplicar descuentos dentro del máximo permitido',
         'pos.descuento.autorizar'   => 'Autorizar descuentos mayores al máximo',
         'pos.anular'                => 'Anular ventas',
@@ -149,6 +150,7 @@ return [
         'dashboard.ver' => 'Entra al panel de inicio: ventas del día, ticket promedio, lo más vendido, ventas por hora y avisos (productos bajo el mínimo, pedidos especiales para hoy o atrasados, turnos abiertos). Los totales de utilidad, gastos, compras y cartera solo se ven si además tiene «Ver reportes».',
 
         'pos.vender' => 'Es el permiso básico para atender: venta rápida, pedidos de mostrador, abrir mesas, agregar productos, enviar comandas a cocina o barra y cobrar (efectivo, tarjeta, transferencia o pago mixto). Sin él no entra al punto de venta ni a las mesas. Para vender también necesita un turno de caja abierto a su nombre, o el permiso «Vender y cobrar en el turno que abrió otra persona».',
+        'pos.venta_rapida' => 'Muestra el botón «Venta rápida» (cobrar en mostrador, sin mesa) en el menú de la tablet, en el menú lateral de la web y en el mapa de mesas. Para cobrar también necesita «Registrar ventas en el POS». Sin este permiso atiende solo por mesas. Los pedidos especiales que se cobran en mostrador siguen funcionando.',
         'pos.descuento' => 'Aplica descuentos a un producto o a toda la venta, hasta el máximo sin autorización que está en Datos del negocio (por ejemplo, 10 %). Si el descuento pasa de ese máximo, se pide el PIN de alguien con «Autorizar descuentos mayores al máximo». Sin este permiso no puede poner ningún descuento.',
         'pos.descuento.autorizar' => 'Puede dar descuentos de cualquier tamaño sin pedir PIN, y su PIN sirve para autorizar el descuento grande que intenta otra persona en la tablet o la web. Cada descuento autorizado queda en Auditoría con quién lo autorizó.',
         'pos.anular' => 'Anular ventas ya cobradas (el producto regresa al inventario y el dinero sale del turno). El mismo permiso se usa para: cancelar un producto que ya se envió a cocina, anular una comanda completa, liberar una mesa con productos sin cobrar, y anular abonos de clientes y gastos. Quien no lo tiene puede hacerlo si alguien con el permiso escribe su PIN. Todo queda en Auditoría con el motivo.',

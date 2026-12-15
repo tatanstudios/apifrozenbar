@@ -36,13 +36,13 @@ class LimpiarMovimientos extends Command
         'gastos',
         'producciones', 'producciones_consumos', 'mermas',
         'entradas_inventario', 'entradas_inventario_detalle', 'movimientos_inventario',
-        'trabajos_impresion', 'notificaciones', 'auditorias',
+        'trabajos_impresion', 'auditorias',
         'personal_access_tokens', 'password_reset_tokens', 'jobs', 'failed_jobs',
     ];
 
     public function handle(): int
     {
-        $this->warn('Se borrarán ventas, turnos, mesas, compras, gastos, producción, mermas, kárdex, notificaciones y auditoría.');
+        $this->warn('Se borrarán ventas, turnos, mesas, compras, gastos, producción, mermas, kárdex y auditoría.');
         $this->line('Se conservan productos, recetas, categorías, mesas, extras, impresoras, usuarios, clientes y proveedores.');
         $this->line('Las existencias quedan en 0 y todas las sesiones se cierran.');
 

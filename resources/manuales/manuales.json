@@ -567,7 +567,7 @@
     {
       "id": "caja",
       "titulo": "Módulo caja y turnos",
-      "descripcion": "Abrir el turno, mover dinero, arqueos y cierre.",
+      "descripcion": "Abrir el turno, mover dinero y cierre.",
       "manuales": [
         {
           "id": "abrir-turno",
@@ -609,8 +609,8 @@
         },
         {
           "id": "movimientos-caja",
-          "titulo": "Ingresos, egresos, arqueo y corte X",
-          "resumen": "Meter o sacar dinero de la gaveta, contar a mitad del día y ver cómo va el turno.",
+          "titulo": "Ingresos, egresos y corte X",
+          "resumen": "Meter o sacar dinero de la gaveta y ver cómo va el turno.",
           "permisos": [
             "caja.movimientos",
             "caja.arqueo"
@@ -626,7 +626,6 @@
                 "Ingreso: entra dinero que no es venta (cambio que trae el dueño). Pide motivo.",
                 "Egreso: sale dinero que no es gasto ni compra (retiro a la caja fuerte). No deja sacar más efectivo del que hay.",
                 "Gasto: abre el registro de gastos ya pagado desde la caja.",
-                "Arqueo: cuenta la gaveta sin cerrar y muestra la diferencia.",
                 "Corte X: imprime cómo va el turno sin cerrarlo.",
                 "Abrir cajón: abre la gaveta sin venta; pide motivo y queda en auditoría."
               ]
@@ -1158,10 +1157,6 @@
                 "Stock mínimo editable en la tabla.",
                 "Acceso al kárdex de cada producto."
               ]
-            },
-            {
-              "titulo": "Avisos",
-              "texto": "Cuando un producto llega a su mínimo o queda negativo, quienes ven inventario reciben un aviso en la campana (web) o en «Avisos» (tablet). Al reponerlo y volver a bajar, avisa otra vez."
             }
           ],
           "relacionados": [

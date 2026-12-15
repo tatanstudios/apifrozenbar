@@ -31,7 +31,6 @@ use App\Http\Controllers\Api\Gastos\GastoApiController;
 use App\Http\Controllers\Api\Reportes\ReporteApiController;
 use App\Http\Controllers\Api\Mesas\MesaApiController;
 use App\Http\Controllers\Api\Mesas\ConfigMesasApiController;
-use App\Http\Controllers\Api\Notificaciones\NotificacionApiController;
 
 
 
@@ -57,12 +56,6 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::get('/datos', [DashboardApiController::class, 'datos']);
 
     // ── NOTIFICACIONES (cada usuario las suyas) ───────────────
-    Route::get('/notificaciones/resumen', [NotificacionApiController::class, 'resumen']);
-    Route::get('/notificaciones', [NotificacionApiController::class, 'index']);
-    Route::post('/notificaciones/leer-todas', [NotificacionApiController::class, 'leerTodas']);
-    Route::patch('/notificaciones/{id}/leer', [NotificacionApiController::class, 'leer'])->whereNumber('id');
-    Route::delete('/notificaciones/{id}', [NotificacionApiController::class, 'destroy'])->whereNumber('id');
-    Route::delete('/notificaciones', [NotificacionApiController::class, 'vaciar']);
 
 
     // ── MANUALES DE USO ───────────────────────────────────────
