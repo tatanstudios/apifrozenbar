@@ -144,10 +144,11 @@ class ProveedorApiController extends Controller
         // Lo que se le compra: último costo y total comprado por producto
         $productos = CompraDetalle::query()
             ->join('compras', 'compras.id', '=', 'compras_detalle.compra_id')
-            ->join('productos', 'productos.id', '=', 'compras_detalle.producto_id')
+            ->leftJoin('productos', 'productos.id', '=', 'compras_detalle.producto_id')
             ->where('compras.proveedor_id', $proveedor->id)->where('compras.estado', 'registrada')
-            ->groupBy('compras_detalle.producto_id', 'productos.nombre')
-            ->selectRaw('compras_detalle.producto_id, productos.nombre, SUM(compras_detalle.subtotal) as total, MAX(compras.fecha) as ultima')
+            // Las líneas escritas a mano se agrupan por lo que se escribió
+            ->groupByRaw('compras_detalle.producto_id, COALESCE(productos.nombre, compras_detalle.descripcion)')
+            ->selectRaw('compras_detalle.producto_id, COALESCE(productos.nombre, compras_detalle.descripcion) as nombre, SUM(compras_detalle.subtotal) as total, MAX(compras.fecha) as ultima')
             ->orderByDesc('total')->limit(20)->get();
 
         return response()->json([

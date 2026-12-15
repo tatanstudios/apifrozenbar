@@ -11,6 +11,7 @@ class CompraDetalle extends Model
     protected $fillable = [
         'compra_id',
         'producto_id',
+        'descripcion',
         'orden_detalle_id',
         'unidad_medida_id',
         'cantidad',

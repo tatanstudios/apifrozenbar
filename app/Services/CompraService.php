@@ -40,6 +40,11 @@ class CompraService
         $unidades = UnidadesMedida::whereIn('id', collect($items)->pluck('unidad_medida_id')->filter())->get()->keyBy('id');
 
         return collect($items)->map(function ($item) use ($productos, $unidades) {
+            // Escrita a mano (producto, cantidad y precio): no es del catálogo ni mueve inventario
+            if (empty($item['producto_id'])) {
+                return self::lineaEscrita($item);
+            }
+
             $producto = $productos->get($item['producto_id']);
             if (!$producto || !$producto->activo) {
                 throw new NegocioException('Uno de los productos no existe o está desactivado');
@@ -87,6 +92,38 @@ class CompraService
         })->all();
     }
 
+    /** Línea escrita a mano: descripción, cantidad y precio unitario (o el total de la línea). */
+    private static function lineaEscrita(array $item): array
+    {
+        $descripcion = trim((string) ($item['descripcion'] ?? ''));
+        if ($descripcion === '') {
+            throw new NegocioException('Escribe qué producto se compró');
+        }
+
+        $cantidad = round((float) $item['cantidad'], 4);
+        if ($cantidad <= 0) {
+            throw new NegocioException("La cantidad de {$descripcion} debe ser mayor a 0");
+        }
+        $conTotal = isset($item['costo_total']) && $item['costo_total'] !== null && $item['costo_total'] !== '';
+        $subtotal = $conTotal ? round((float) $item['costo_total'], 2) : round($cantidad * (float) ($item['costo_unitario'] ?? 0), 2);
+        $costo = $conTotal ? round($subtotal / $cantidad, 4) : round((float) ($item['costo_unitario'] ?? 0), 4);
+        if ($costo < 0 || $subtotal < 0) {
+            throw new NegocioException("El precio de {$descripcion} no puede ser negativo");
+        }
+
+        return [
+            'producto'         => null,
+            'descripcion'      => mb_substr($descripcion, 0, 150),
+            'unidad'           => null,
+            'cantidad'         => $cantidad,
+            'costo_unitario'   => $costo,
+            'subtotal'         => $subtotal,
+            'cantidad_base'    => $cantidad,
+            'costo_base'       => $costo,
+            'orden_detalle_id' => null,
+        ];
+    }
+
     // ── Órdenes de compra ─────────────────────────────────────
 
     public static function guardarOrden(array $datos, Administrador $usuario, ?OrdenCompra $orden = null): OrdenCompra
@@ -96,6 +133,9 @@ class CompraService
             throw new NegocioException('El proveedor no existe o está desactivado');
         }
         $lineas = self::prepararLineas($datos['items']);
+        if (collect($lineas)->contains(fn ($l) => !$l['producto'])) {
+            throw new NegocioException('Las órdenes de compra usan productos del catálogo');
+        }
         $total = round(collect($lineas)->sum('subtotal'), 2);
 
         return DB::transaction(function () use ($datos, $usuario, $orden, $lineas, $total) {
@@ -254,8 +294,22 @@ class CompraService
                 ]);
 
                 foreach ($lineas as $l) {
-                    /** @var Producto $producto */
+                    /** @var Producto|null $producto */
                     $producto = $l['producto'];
+
+                    // Escrita a mano: solo queda la línea, sin inventario ni costo de producto
+                    if (!$producto) {
+                        CompraDetalle::create([
+                            'compra_id'      => $compra->id,
+                            'descripcion'    => $l['descripcion'],
+                            'cantidad'       => $l['cantidad'],
+                            'costo_unitario' => $l['costo_unitario'],
+                            'subtotal'       => $l['subtotal'],
+                            'cantidad_base'  => $l['cantidad_base'],
+                            'costo_base'     => $l['costo_base'],
+                        ]);
+                        continue;
+                    }
 
                     if ($l['orden_detalle_id']) {
                         $detalleOrden = OrdenCompraDetalle::whereKey($l['orden_detalle_id'])->where('orden_id', $orden?->id)->lockForUpdate()->first();

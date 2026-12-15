@@ -440,4 +440,45 @@ class ComprasTest extends TestCase
         $this->getJson('/api/compras')->assertOk();
         $this->getJson('/api/cuentas-pagar')->assertStatus(403); // pagar a proveedores es aparte
     }
+
+    // ── Compra escrita a mano (sin inventario) ────────────────
+
+    public function test_compra_escrita_a_mano_no_mueve_inventario(): void
+    {
+        $this->actuarComo('mesero');
+        $movimientos = \App\Models\MovimientoInventario::count();
+
+        $res = $this->comprar([
+            'numero_documento' => null,
+            'items' => [
+                ['descripcion' => 'Hielo en bolsa', 'cantidad' => 3, 'costo_unitario' => 1.50],
+                ['descripcion' => 'Vasos 12 oz', 'cantidad' => 2, 'costo_unitario' => 4.25],
+            ],
+        ])->assertCreated();
+
+        $id = $res->json('compra.id');
+        $this->assertSame(13.0, (float) $res->json('compra.total'));
+        $this->assertSame($movimientos, \App\Models\MovimientoInventario::count(), 'No entra nada al inventario');
+        $this->assertSame(100.0, $this->stock($this->cafeMolido));
+        $this->assertSame(13.0, $this->saldoProveedor());
+
+        $this->getJson("/api/compras/{$id}")->assertOk()
+            ->assertJsonPath('compra.items.0.producto', 'Hielo en bolsa')
+            ->assertJsonPath('compra.items.1.subtotal', 8.5);
+
+        $this->getJson("/api/compras/proveedores/{$this->proveedor->id}")->assertOk()
+            ->assertJsonFragment(['nombre' => 'Vasos 12 oz']);
+
+        // Se anula sin tocar inventario
+        $this->postJson("/api/compras/{$id}/anular")->assertOk();
+        $this->assertSame($movimientos, \App\Models\MovimientoInventario::count());
+        $this->assertSame(0.0, $this->saldoProveedor());
+    }
+
+    public function test_compra_escrita_pide_el_producto(): void
+    {
+        $this->actuarComo('mesero');
+
+        $this->comprar(['items' => [['descripcion' => '', 'cantidad' => 1, 'costo_unitario' => 2]]])->assertStatus(422);
+    }
 }

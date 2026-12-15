@@ -58,7 +58,7 @@ class CompraApiController extends Controller
             $datos['anulada_por'] = $c->anuladaPor?->nombre;
             $datos['items'] = $c->detalles->map(fn ($d) => [
                 'producto_id'    => $d->producto_id,
-                'producto'       => $d->producto?->nombre,
+                'producto'       => $d->producto?->nombre ?? $d->descripcion,
                 'unidad'         => $d->unidad?->abreviatura ?? $d->unidad?->nombre,
                 'cantidad'       => (float) $d->cantidad,
                 'costo_unitario' => (float) $d->costo_unitario,
@@ -182,7 +182,9 @@ class CompraApiController extends Controller
             'impuesto'                 => 'nullable|numeric|min:0|max:999999',
             'observaciones'            => 'nullable|string|max:500',
             'items'                    => 'required|array|min:1|max:200',
-            'items.*.producto_id'      => 'required|integer',
+            // Del catálogo (producto_id) o escrita a mano (descripcion)
+            'items.*.producto_id'      => 'nullable|integer|required_without:items.*.descripcion',
+            'items.*.descripcion'      => 'nullable|string|max:150|required_without:items.*.producto_id',
             'items.*.unidad_medida_id' => 'nullable|integer',
             'items.*.cantidad'         => 'required|numeric|gt:0',
             'items.*.costo_total'      => 'nullable|numeric|min:0',
@@ -199,6 +201,7 @@ class CompraApiController extends Controller
             'condicion.required'       => 'Indica si es de contado o al crédito',
             'items.required'           => 'Agrega al menos un producto',
             'items.*.cantidad.gt'      => 'Las cantidades deben ser mayores a 0',
+            'items.*.descripcion.required_without' => 'Escribe qué producto se compró',
             'pago.required_if'         => 'Indica cómo se pagó la compra de contado',
             'pago.origen.required_if'  => 'Indica si se pagó desde la caja o fuera de caja',
         ]);
