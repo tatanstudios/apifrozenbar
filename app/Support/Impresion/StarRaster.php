@@ -103,6 +103,12 @@ class StarRaster
                 continue;
             }
 
+            // FS . (salir del modo chino): no aplica a la imagen
+            if ($c === "\x1C" && ($bytes[$i + 1] ?? '') === '.') {
+                $i += 1;
+                continue;
+            }
+
             if ($c === "\x1D" && $i + 1 < $n) {
                 $cmd = $bytes[$i + 1];
                 $arg = ord($bytes[$i + 2] ?? "\x00");

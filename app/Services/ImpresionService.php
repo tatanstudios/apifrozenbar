@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Support\NumeroALetras;
 use App\Exceptions\NegocioException;
 use App\Models\Caja;
 use App\Models\ConfiguracionNegocio;
@@ -485,9 +484,13 @@ class ImpresionService
         if ((string) $negocio->nrc !== "") {
             $doc->negrita()->linea("NRC: {$negocio->nrc}")->normal();
         }
-        $doc->parrafo('Actividad económica:' . ($negocio->actividad_economica ? " {$negocio->actividad_economica}" : ''));
-        $doc->linea('Tipo de establecimiento:');
-        $doc->parrafo($negocio->tipo_establecimiento ?: 'Sucursal / Agencia');
+        // Actividad económica y tipo de establecimiento solo si están configurados
+        if (trim((string) $negocio->actividad_economica) !== '') {
+            $doc->parrafo("Actividad económica: {$negocio->actividad_economica}");
+        }
+        if (trim((string) $negocio->tipo_establecimiento) !== '') {
+            $doc->linea('Tipo de establecimiento:')->parrafo($negocio->tipo_establecimiento);
+        }
         if ($negocio->telefono) {
             $doc->linea("Tel: {$negocio->telefono}");
         }
@@ -581,8 +584,6 @@ class ImpresionService
         }
 
         $doc->alinear('izquierda')
-            ->linea('Total en letras:')
-            ->parrafo(NumeroALetras::dolares((float) $venta->total))
             ->parrafo('Condición de la operación: ' . self::condicion($venta));
         foreach ($venta->pagos as $p) {
             if ($p->referencia) {

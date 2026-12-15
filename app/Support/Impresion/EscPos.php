@@ -18,8 +18,9 @@ class EscPos
 
     public function __construct(private readonly int $ancho = 48)
     {
-        // Inicializar y seleccionar página de códigos CP850 (n = 2)
-        $this->datos = self::ESC . '@' . self::ESC . 't' . "\x02";
+        // Inicializar, salir del modo chino (FS .: las impresoras chinas lo traen activo y juntan
+        // «ó»+letra en un carácter de doble byte) y seleccionar página de códigos CP850 (n = 2)
+        $this->datos = self::ESC . '@' . "\x1C." . self::ESC . 't' . "\x02";
     }
 
     public function ancho(): int

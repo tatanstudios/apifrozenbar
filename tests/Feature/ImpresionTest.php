@@ -111,7 +111,7 @@ class ImpresionTest extends TestCase
         $this->assertStringContainsString('No. de Venta: 000001', $texto);
         $this->assertStringContainsString('Latte helado', $texto);
         $this->assertStringContainsString('Total: $ 1.50', $texto);
-        $this->assertStringContainsString('Un dólar Con Cincuenta Centavos', $texto);
+        $this->assertStringNotContainsString('Total en letras', $texto); // ya no va en el ticket
         $this->assertStringContainsString('Condición de la operación: Efectivo', $texto);
         $this->assertStringContainsString('Cambio: $ 3.50', $texto);
 
@@ -133,9 +133,20 @@ class ImpresionTest extends TestCase
         $this->postJson("/api/impresion/ventas/{$id}", ['caja_id' => $this->caja->id])->assertJsonPath('impreso', true);
 
         $texto = $this->transporte->texto();
-        foreach (['FLAVIOS SAS DE CV', 'NIT: 058416726', 'NRC: 0', 'Tipo de establecimiento:', 'Sucursal / Agencia', 'Tel: 5644480140', 'Datos del receptor', 'Total en letras:'] as $dato) {
+        foreach (['FLAVIOS SAS DE CV', 'NIT: 058416726', 'NRC: 0', 'Tel: 5644480140', 'Datos del receptor'] as $dato) {
             $this->assertStringContainsString($dato, $texto);
         }
+        // Sin actividad ni tipo de establecimiento configurados, no salen
+        $this->assertStringNotContainsString('Actividad', $texto);
+        $this->assertStringNotContainsString('Tipo de establecimiento', $texto);
+
+        \App\Models\ConfiguracionNegocio::actual()->update(['actividad_economica' => 'Cafetería', 'tipo_establecimiento' => 'Casa matriz']);
+        $this->postJson("/api/impresion/ventas/{$id}", ['caja_id' => $this->caja->id])->assertJsonPath('impreso', true);
+        $texto = $this->transporte->texto(1);
+        $this->assertStringContainsString('Actividad económica: Cafetería', $texto);
+        $this->assertStringContainsString('Casa matriz', $texto);
+        // Sale del modo chino antes del texto (si no, «ó»+letra se imprime como un carácter chino)
+        $this->assertStringStartsWith("\x1B@\x1C.\x1Bt\x02", $this->transporte->enviados[1]['bytes']);
     }
 
     public function test_total_en_letras(): void
@@ -590,7 +601,7 @@ class ImpresionTest extends TestCase
     public function test_escpos_alinea_columnas_y_codifica_acentos(): void
     {
         $doc = (new EscPos(32))->columnas('Total', '$12.50');
-        $linea = substr($doc->bytes(), 5); // sin la inicialización (ESC @ ESC t 2)
+        $linea = substr($doc->bytes(), 7); // sin la inicialización (ESC @ FS . ESC t 2)
 
         $this->assertSame(33, strlen($linea)); // 32 caracteres + salto
         $this->assertStringEndsWith("\$12.50\n", $linea);
