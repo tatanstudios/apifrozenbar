@@ -261,14 +261,13 @@ class TurnoApiController extends Controller
             'uuid'           => 'nullable|uuid',
             'tipo'           => ['required', Rule::in(MovimientoCaja::TIPOS_MANUALES)],
             'monto'          => 'required|numeric|gt:0|max:99999',
-            'concepto'       => 'required|string|max:300',
+            'concepto'       => 'nullable|string|max:300',
             'metodo_pago_id' => 'nullable|integer|exists:metodos_pago,id',
             'referencia'     => 'nullable|string|max:100',
         ], [
             'tipo.in'           => 'Solo se pueden registrar ingresos o egresos',
             'monto.required'    => 'Indica el monto',
             'monto.gt'          => 'El monto debe ser mayor a 0',
-            'concepto.required' => 'Indica el concepto',
         ]);
         if ($validator->fails()) {
             return $this->errorValidacion($validator);
@@ -283,7 +282,8 @@ class TurnoApiController extends Controller
             turno:        $turno,
             tipo:         $request->tipo,
             monto:        (float) $request->monto,
-            concepto:     $request->concepto,
+            // Concepto opcional: sin él queda «Ingreso» o «Egreso»
+            concepto:     trim((string) $request->concepto) ?: ucfirst($request->tipo),
             usuarioId:    $request->user()->id,
             metodoPagoId: $request->metodo_pago_id,
             referencia:   $request->referencia,
