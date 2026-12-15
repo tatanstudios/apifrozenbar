@@ -223,6 +223,9 @@ class TurnoApiController extends Controller
             return $this->errorValidacion($validator);
         }
 
+        // Quien tiene caja asignada solo abre turno en esa
+        CajaService::exigirCajaAsignada((int) $request->caja_id, $request->user());
+
         // Lo que quedó en la gaveta al cerrar el turno anterior pasa al nuevo turno
         $queQuedo = CajaService::efectivoQueQuedo((int) $request->caja_id);
 

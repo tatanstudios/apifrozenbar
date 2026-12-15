@@ -401,4 +401,43 @@ class CajaTest extends TestCase
         $this->assertCount(10, $res->json('denominaciones'));
         $this->assertSame('Caja principal', $res->json('cajas.0.nombre'));
     }
+
+    // ── Caja asignada al usuario ────────────────────────────────
+
+    public function test_usuario_con_caja_asignada_solo_abre_turno_y_registra_en_esa_caja(): void
+    {
+        $barra = Caja::create(['nombre' => 'Caja barra', 'activo' => true]);
+        $this->actuarComo('mesero', ['caja_id' => $barra->id]);
+
+        $this->getJson('/api/me')->assertJsonPath('caja_id', $barra->id);
+
+        // En otra caja no puede abrir
+        $this->abrir(50)->assertStatus(422)->assertJsonFragment(['status' => 'BUSINESS_RULE']);
+        $this->assertSame(0, TurnoCaja::where('caja_id', $this->caja->id)->count());
+
+        // En la suya sí
+        $this->abrir(50, ['caja_id' => $barra->id])->assertCreated();
+    }
+
+    public function test_usuario_con_caja_asignada_no_opera_en_el_turno_de_otra_caja(): void
+    {
+        $this->actuarComo('cajero');
+        $this->abrir(50)->assertCreated();
+
+        $barra = Caja::create(['nombre' => 'Caja barra', 'activo' => true]);
+        $this->actuarComo('mesero', ['caja_id' => $barra->id]);
+
+        // Aunque tiene «caja.turno_compartido», la caja no es la suya
+        $this->movimiento('ingreso', 10)->assertStatus(422);
+        $this->assertSame(0, MovimientoCaja::where('turno_id', $this->turno()->id)->where('tipo', 'ingreso')->count());
+    }
+
+    public function test_el_admin_no_queda_atado_a_una_caja(): void
+    {
+        $barra = Caja::create(['nombre' => 'Caja barra', 'activo' => true]);
+        $this->actuarComo('admin', ['caja_id' => $barra->id]);
+
+        $this->getJson('/api/me')->assertJsonPath('caja_id', null);
+        $this->abrir(50)->assertCreated();
+    }
 }

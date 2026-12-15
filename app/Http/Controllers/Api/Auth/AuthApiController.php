@@ -26,6 +26,8 @@ class AuthApiController extends Controller
             'permissions' => $user->getAllPermissions()->pluck('name'),
             'tiene_pin' => !empty($user->pin),
             'pin_actualizado_at' => $user->pin_actualizado_at?->format('Y-m-d H:i'),
+            // Caja asignada (el admin no queda atado a ninguna): la tablet y la web la usan sola
+            'caja_id' => $user->hasRole('admin') ? null : $user->caja_id,
         ]);
     }
 

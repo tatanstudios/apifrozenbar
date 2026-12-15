@@ -23,6 +23,7 @@ class Administrador extends Authenticatable
         'email',
         'password',
         'estado',
+        'caja_id',
         'ultimo_acceso',
         'pin',
         'pin_actualizado_at',
@@ -42,6 +43,12 @@ class Administrador extends Authenticatable
         'pin' => 'hashed',
         'pin_actualizado_at' => 'datetime',
     ];
+
+    /** Caja asignada: si tiene una, solo opera en esa (ver CajaService::cajaPermitida) */
+    public function caja()
+    {
+        return $this->belongsTo(Caja::class, 'caja_id');
+    }
 
     public function sendPasswordResetNotification($token)
     {

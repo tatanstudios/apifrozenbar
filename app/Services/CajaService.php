@@ -27,7 +27,10 @@ class CajaService
      */
     public static function exigirTurnoPropio(TurnoCaja $turno): void
     {
-        if (self::puedeOperarEn($turno, auth()->user())) {
+        $usuario = auth()->user();
+        self::exigirCajaAsignada((int) $turno->caja_id, $usuario);
+
+        if (self::puedeOperarEn($turno, $usuario)) {
             return;
         }
 
@@ -41,9 +44,36 @@ class CajaService
         return ConfiguracionNegocio::actual()->cierre_ciego && !auth()->user()?->can('caja.historial');
     }
 
+    /**
+     * Caja asignada (Usuarios › Editar): quien tiene una solo abre turno, vende y mueve dinero
+     * en esa caja. Sin caja asignada, y el admin, usan cualquiera.
+     */
+    public static function cajaPermitida(int $cajaId, $usuario): bool
+    {
+        if (!$usuario || empty($usuario->caja_id) || (method_exists($usuario, 'hasRole') && $usuario->hasRole('admin'))) {
+            return true;
+        }
+
+        return (int) $usuario->caja_id === $cajaId;
+    }
+
+    public static function exigirCajaAsignada(int $cajaId, $usuario): void
+    {
+        if (self::cajaPermitida($cajaId, $usuario)) {
+            return;
+        }
+
+        $caja = Caja::find($usuario->caja_id)?->nombre ?? 'otra caja';
+        throw new NegocioException("Tu usuario tiene asignada la caja «{$caja}». Solo puedes abrir turno, vender y registrar dinero en esa caja.");
+    }
+
     /** Si el usuario puede vender y registrar dinero en ese turno (el suyo, o el de otro con permiso). */
     public static function puedeOperarEn(TurnoCaja $turno, $usuario): bool
     {
+        if (!self::cajaPermitida((int) $turno->caja_id, $usuario)) {
+            return false;
+        }
+
         if (!$usuario || (int) $turno->usuario_apertura_id === (int) $usuario->id) {
             return true;
         }
