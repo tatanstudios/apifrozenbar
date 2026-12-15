@@ -136,7 +136,8 @@ class ConfigMesasApiController extends Controller
                 // Con comandas o productos pedidos ya no se borra: se desactiva
                 ->map(fn (AreaPreparacion $a) => [...$a->toArray(), 'usada' => $this->areaUsada($a->id)]),
             'impresoras' => \App\Models\Impresora::where('activo', true)->orderBy('alias')->get(['id', 'alias as nombre', 'uso']),
-            'categorias' => Categoria::orderBy('nombre')->get(['id', 'nombre', 'area_preparacion_id']),
+            // Con estado: la app también crea y edita categorías aquí (permiso catalogos.gestionar)
+            'categorias' => Categoria::orderBy('nombre')->get(['id', 'nombre', 'area_preparacion_id', 'estado']),
         ]);
     }
 
