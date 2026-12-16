@@ -220,9 +220,10 @@ class ImpresionService
             ->separador();
 
         $total = 0.0;
-        foreach ($items as $i) {
-            $cantidad = rtrim(rtrim(number_format((float) $i->cantidad, 3, '.', ''), '0'), '.');
-            $subtotal = round((float) $i->cantidad * (float) $i->precio_unitario, 2);
+        // Productos iguales en un solo renglón con la cantidad sumada
+        foreach (\App\Models\OrdenItem::agruparIguales($items) as ['item' => $i, 'cantidad' => $suma]) {
+            $cantidad = rtrim(rtrim(number_format($suma, 3, '.', ''), '0'), '.');
+            $subtotal = round($suma * (float) $i->precio_unitario, 2);
             $total += $subtotal;
             $doc->parrafo($i->nombreConPieza());
             // Extras y cambios debajo, un renglón cada uno con «*», como en la comanda (la pieza ya va en el nombre)

@@ -106,4 +106,22 @@ class OrdenItem extends Model
     {
         return round((float) $this->cantidad * (float) $this->precio_unitario, 2);
     }
+
+    /**
+     * Junta los productos iguales (mismo producto, precio, extras y cambios) en un solo renglón
+     * con la cantidad sumada: «3 x Americano» en vez de tres renglones. Las notas no cuentan,
+     * son solo para la cocina. Devuelve [['item' => el primero del grupo, 'cantidad' => suma], …]
+     */
+    public static function agruparIguales(iterable $items): \Illuminate\Support\Collection
+    {
+        $normal = fn (?array $l) => collect($l ?? [])->map(fn ($x) => json_encode(collect($x)->sortKeys()->all()))->sort()->values()->all();
+
+        return collect($items)
+            ->groupBy(fn (self $i) => json_encode([
+                $i->producto_id, number_format((float) $i->precio_unitario, 4, '.', ''), $i->nombre_producto,
+                $normal($i->modificadores), $normal($i->ajustes),
+            ]))
+            ->map(fn ($g) => ['item' => $g->first(), 'cantidad' => round($g->sum(fn (self $i) => (float) $i->cantidad), 4)])
+            ->values();
+    }
 }

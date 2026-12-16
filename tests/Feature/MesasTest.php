@@ -519,6 +519,16 @@ class MesasTest extends TestCase
         $this->assertStringContainsString("Frappuccino\n  * Deslactosada (+\$0.25)\n  * Caramelo (+\$0.50)\n", $transporte->enviados[0]);
         $this->assertStringNotContainsString('Frappuccino (', $transporte->enviados[0]);
         $this->assertStringContainsString('no es comprobante de pago', $transporte->enviados[0]);
+
+        // Lo mismo agregado después de enviar (otra línea) sale junto, con la cantidad sumada
+        $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
+        $this->agregar($orden, [['producto_id' => $this->sandwich->id, 'cantidad' => 1]]);
+        $this->assertSame(2, OrdenItem::where('orden_id', $orden)->where('producto_id', $this->sandwich->id)->count());
+        $this->postJson("/api/mesas/ordenes/{$orden}/precuenta")->assertOk();
+        $precuenta = end($transporte->enviados);
+        $this->assertStringContainsString('PRECUENTA', $precuenta);
+        $this->assertSame(1, substr_count($precuenta, $this->sandwich->nombre));
+        $this->assertMatchesRegularExpression('/^  3 x \$/m', $precuenta);
     }
 
     public function test_la_comanda_se_marca_entregada_desde_la_mesa(): void
