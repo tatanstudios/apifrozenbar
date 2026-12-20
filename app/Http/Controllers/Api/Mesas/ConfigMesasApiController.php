@@ -229,7 +229,8 @@ class ConfigMesasApiController extends Controller
             // «una sola» (exclusiva), obligatoria y activa son de cada opción
             'opciones'  => $g->opciones->map(fn ($o) => [
                 'id' => $o->id, 'nombre' => $o->nombre, 'precio' => (float) $o->precio, 'activo' => $o->activo,
-                'maximo' => max(1, (int) $o->cantidad_maxima), 'obligatorio' => $o->obligatorio, 'exclusiva' => $o->exclusiva,
+                // maximo: el que vale al vender; maximo_propio: el de la opción (null = hasta el máximo del bloque)
+                'maximo' => $o->maximoEfectivo($g), 'maximo_propio' => $o->cantidad_maxima, 'obligatorio' => $o->obligatorio, 'exclusiva' => $o->exclusiva,
                 'producto_id' => $o->producto_id, 'insumo' => $o->insumo?->nombre,
                 'cantidad' => $o->cantidad !== null ? (float) $o->cantidad : null,
                 'unidad_medida_id' => $o->unidad_medida_id, 'unidad' => $o->unidad?->abreviatura,
@@ -318,7 +319,9 @@ class ConfigMesasApiController extends Controller
             $v->errors()->add('minimo', "{$donde}: el mínimo no puede ser mayor que el máximo");
         }
         $opciones = (array) ($b['opciones'] ?? []);
-        $alcanzan = collect($opciones)->filter(fn ($o) => !isset($o['activo']) || $o['activo'])->sum(fn ($o) => max(1, (int) ($o['maximo'] ?? 1)));
+        // Sin máximo propio, cada opción llega hasta el máximo del bloque (sin tope: una vez)
+        $alcanzan = collect($opciones)->filter(fn ($o) => !isset($o['activo']) || $o['activo'])
+            ->sum(fn ($o) => is_numeric($o['maximo'] ?? null) ? max(1, (int) $o['maximo']) : (is_numeric($max) ? max(1, (int) $max) : 1));
         if (is_numeric($min) && (int) $min > $alcanzan) {
             $v->errors()->add('minimo', "{$donde}: con esas opciones solo se pueden elegir {$alcanzan}; baja el mínimo o sube el máximo de alguna opción");
         }
@@ -350,7 +353,10 @@ class ConfigMesasApiController extends Controller
                 'nombre'           => $o['nombre'],
                 'precio'           => round((float) ($o['precio'] ?? 0), 2),
                 // Si no viene (versión anterior de la app) se queda como estaba
-                'cantidad_maxima'  => isset($o['maximo']) ? (int) $o['maximo'] : ($opcion?->cantidad_maxima ?? 1),
+                // Vacío = hasta el máximo del bloque. Si no viene (versión anterior de la app) se queda como estaba
+                'cantidad_maxima'  => array_key_exists('maximo', $o)
+                    ? (is_numeric($o['maximo']) ? (int) $o['maximo'] : null)
+                    : ($opcion ? $opcion->cantidad_maxima : null),
                 'producto_id'      => $o['producto_id'] ?? null,
                 'cantidad'         => !empty($o['producto_id']) ? $o['cantidad'] : null,
                 'unidad_medida_id' => !empty($o['producto_id']) ? $o['unidad_medida_id'] : null,

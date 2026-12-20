@@ -34,6 +34,20 @@ class Modificador extends Model
         'eliminada' => 'boolean',
     ];
 
+    /**
+     * Cuántas veces se puede pedir esta opción en un producto: su propio máximo; si está vacío,
+     * el máximo del bloque; si el bloque tampoco tiene tope, una vez.
+     */
+    public function maximoEfectivo(?GrupoModificador $grupo = null): int
+    {
+        if ($this->cantidad_maxima !== null) {
+            return max(1, (int) $this->cantidad_maxima);
+        }
+        $grupo ??= $this->relationLoaded('grupo') ? $this->grupo : $this->grupo()->first();
+
+        return max(1, (int) ($grupo?->maximo ?? 1));
+    }
+
     public function grupo()
     {
         return $this->belongsTo(GrupoModificador::class, 'grupo_id');

@@ -240,7 +240,7 @@ class MesaApiController extends Controller
                 // Cada opción elegida es una pieza: al vender se separa en su propia línea
                 'por_pieza'   => (bool) $g->por_pieza,
                 'opciones'    => $g->opciones->map(fn ($o) => ['id' => $o->id, 'nombre' => $o->nombre, 'precio' => (float) $o->precio,
-                    'maximo' => max(1, (int) $o->cantidad_maxima), 'obligatorio' => $o->obligatorio, 'exclusiva' => $o->exclusiva,
+                    'maximo' => $o->maximoEfectivo($g), 'obligatorio' => $o->obligatorio, 'exclusiva' => $o->exclusiva,
                     // Sin stock negativo: la opción cuyo insumo ya no alcanza para una porción
                     'agotado' => $agotadas->contains($o->id)]),
             ]),

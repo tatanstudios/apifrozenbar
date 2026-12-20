@@ -87,7 +87,7 @@ class PosApiController extends Controller
                 // Cada opción elegida es una pieza: al vender se separa en su propia línea
                 'por_pieza'   => (bool) $g->por_pieza,
                 'opciones'    => $g->opciones->map(fn ($o) => ['id' => $o->id, 'nombre' => $o->nombre, 'precio' => (float) $o->precio,
-                    'maximo' => max(1, (int) $o->cantidad_maxima), 'obligatorio' => $o->obligatorio, 'exclusiva' => $o->exclusiva, 'agotado' => $agotadas->contains($o->id)]),
+                    'maximo' => $o->maximoEfectivo($g), 'obligatorio' => $o->obligatorio, 'exclusiva' => $o->exclusiva, 'agotado' => $agotadas->contains($o->id)]),
             ]),
             // false: no se agrega a la venta más de lo que hay en existencia
             'permitir_stock_negativo' => (bool) ConfiguracionNegocio::actual()->permitir_stock_negativo,

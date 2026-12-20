@@ -258,7 +258,7 @@ class OrdenService
             }
             $opcion = $grupo->opciones->firstWhere('id', $id);
             $porGrupo[$grupo->id][] = $opcion;
-            $maximo = max(1, (int) $opcion->cantidad_maxima);
+            $maximo = $opcion->maximoEfectivo($grupo);
             if ($veces > $maximo) {
                 throw new NegocioException($maximo === 1
                     ? "«{$opcion->nombre}» se pide una sola vez por {$producto->nombre}"

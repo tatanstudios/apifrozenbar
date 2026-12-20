@@ -995,6 +995,47 @@ class MesasTest extends TestCase
 
     }
 
+    public function test_opcion_sin_maximo_propio_llega_hasta_el_maximo_del_bloque(): void
+    {
+        $helado = Producto::create(['nombre' => 'Helado', 'tipo' => 'bien', 'clase' => 'producto_terminado', 'precio_venta' => 2,
+            'controla_stock' => false, 'unidad_medida_id' => UnidadesMedida::where('nombre', 'Unidad')->value('id')]);
+        $helado->categorias()->attach(Categoria::where('nombre', 'Pan')->value('id'));
+        // «Toppings» de 1 a 10: Oreo y Fresa sin máximo propio, Nutella con tope de 2
+        $toppings = GrupoModificador::create(['nombre' => 'Toppings', 'minimo' => 1, 'maximo' => 10, 'obligatorio' => true, 'multiple' => true]);
+        $oreo = Modificador::create(['grupo_id' => $toppings->id, 'nombre' => 'Oreo', 'precio' => 0.10]);
+        $fresa = Modificador::create(['grupo_id' => $toppings->id, 'nombre' => 'Fresa', 'precio' => 0]);
+        $nutella = Modificador::create(['grupo_id' => $toppings->id, 'nombre' => 'Nutella', 'precio' => 0.50, 'cantidad_maxima' => 2]);
+        // «Salsa» sin máximo de bloque: la opción sin máximo propio se marca o no
+        $salsa = GrupoModificador::create(['nombre' => 'Salsa', 'minimo' => 0, 'multiple' => true]);
+        $caramelo = Modificador::create(['grupo_id' => $salsa->id, 'nombre' => 'Caramelo', 'precio' => 0]);
+        $helado->gruposModificadores()->attach([$toppings->id => ['orden' => 1], $salsa->id => ['orden' => 2]]);
+
+        $this->assertNull($oreo->fresh()->cantidad_maxima);
+        $this->assertSame(10, $oreo->fresh()->maximoEfectivo());
+        $this->assertSame(2, $nutella->fresh()->maximoEfectivo());
+        $this->assertSame(1, $caramelo->fresh()->maximoEfectivo());
+
+        $this->actuarComo('cajero');
+        $orden = $this->abrir($this->mesa1)['id'];
+        $linea = fn (array $ids) => [['producto_id' => $helado->id, 'cantidad' => 1, 'modificadores' => $ids]];
+
+        // 10 de Oreo sin poner 10 en la opción
+        $this->agregar($orden, $linea(array_fill(0, 10, $oreo->id)))->assertOk();
+        // Pero el bloque sigue mandando: 6 Oreo + 5 Fresa = 11
+        $this->agregar($orden, $linea([...array_fill(0, 6, $oreo->id), ...array_fill(0, 5, $fresa->id)]))->assertStatus(422);
+        // Nutella con su propio tope de 2
+        $this->agregar($orden, $linea(array_fill(0, 3, $nutella->id)))
+            ->assertStatus(422)->assertJsonPath('message', '«Nutella»: máximo 2 por Helado');
+        // Sin máximo de bloque ni propio: una vez
+        $this->agregar($orden, $linea([$oreo->id, $caramelo->id, $caramelo->id]))->assertStatus(422);
+
+        // Al vender la app recibe el máximo que vale; el editor, el propio (vacío)
+        $grupo = collect($this->getJson('/api/pos/catalogo')->json('grupos'))->firstWhere('id', $toppings->id);
+        $opciones = collect($grupo['opciones'])->keyBy('nombre');
+        $this->assertSame(10, $opciones['Oreo']['maximo']);
+        $this->assertSame(2, $opciones['Nutella']['maximo']);
+    }
+
     public function test_el_mesero_ve_solo_sus_comandas_del_turno_abierto(): void
     {
         $this->impresoraFalsa();
