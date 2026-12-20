@@ -181,6 +181,29 @@ class ImpresionTest extends TestCase
         $this->assertStringNotContainsString("\x1Bp", $this->transporte->enviados[0]['bytes']);
     }
 
+    public function test_ticket_desglosa_lo_cobrado_por_cada_forma_de_pago(): void
+    {
+        $this->impresora(['predeterminada' => true]);
+        $this->actuarComo('cajero');
+        $id = $this->postJson('/api/pos/ventas', [
+            'uuid' => (string) Str::uuid(), 'caja_id' => $this->caja->id,
+            'items' => [['producto_id' => $this->cafe->id, 'cantidad' => 2]], // $ 2.50
+            'pagos' => [
+                ['metodo_pago_id' => MetodoPago::where('nombre', 'Tarjeta')->value('id'), 'monto' => 1],
+                ['metodo_pago_id' => MetodoPago::where('nombre', 'Efectivo')->value('id'), 'monto' => 5],
+            ],
+        ])->assertCreated()->json('venta.id');
+
+        $this->postJson("/api/impresion/ventas/{$id}")->assertJsonPath('impreso', true);
+
+        $texto = $this->transporte->texto();
+        $this->assertStringContainsString('Tarjeta: $ 1.00', $texto);
+        $this->assertStringContainsString('Efectivo: $ 1.50', $texto); // lo aplicado, sin el cambio
+        $this->assertStringContainsString('Efectivo recibido: $ 5.00', $texto);
+        $this->assertStringContainsString('Cambio: $ 3.50', $texto);
+        $this->assertStringNotContainsString('Transferencia: $', $texto); // la que no se usó no sale
+    }
+
     public function test_usa_la_impresora_de_la_caja_antes_que_la_predeterminada(): void
     {
         $this->impresora(['alias' => 'General', 'predeterminada' => true]);

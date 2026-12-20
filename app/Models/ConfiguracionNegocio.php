@@ -25,8 +25,12 @@ class ConfiguracionNegocio extends Model
         'descuento_max_sin_autorizacion',
         'cierre_ciego',
         'aviso_cambio',
+        'fondo_caja',
         'ticket_por_comprar',
         'ticket_cierre',
+        'correo_cierre_activo',
+        'correo_cierre_destinos',
+        'correo_cierre_secciones',
         'venta_rapida',
         'orden_menu',
         'ocultar_admin',
@@ -78,6 +82,7 @@ class ConfiguracionNegocio extends Model
             'ajustes.negocio'    => 'Negocio, cajas y pagos',
             'ajustes.menu'       => 'Orden del menú',
             'ajustes.cierre'     => 'Ticket de cierre',
+            'ajustes.correo'     => 'Cierre por correo',
             'ajustes.impresoras' => 'Impresoras',
             'ajustes.usuarios'   => 'Usuarios',
             'ajustes.roles'      => 'Roles y permisos',
@@ -87,6 +92,9 @@ class ConfiguracionNegocio extends Model
 
     protected $casts = [
         'ticket_cierre'                  => 'array',
+        'correo_cierre_activo'           => 'boolean',
+        'correo_cierre_destinos'         => 'array',
+        'correo_cierre_secciones'        => 'array',
         'venta_rapida'                   => 'array',
         'orden_menu'                     => 'array',
         'ocultar_admin'                  => 'array',
@@ -94,6 +102,7 @@ class ConfiguracionNegocio extends Model
         'descuento_max_sin_autorizacion' => 'decimal:2',
         'cierre_ciego'                   => 'boolean',
         'aviso_cambio'                   => 'boolean',
+        'fondo_caja'                     => 'decimal:2',
         'ticket_por_comprar'             => 'boolean',
     ];
 
@@ -125,6 +134,27 @@ class ConfiguracionNegocio extends Model
         $secciones['por_comprar'] = (bool) $this->ticket_por_comprar;
 
         return $secciones;
+    }
+
+    /**
+     * Secciones del ticket de cierre por correo: lo guardado encima de «todas encendidas».
+     * Son independientes de las del ticket impreso (incluye «por_comprar»).
+     */
+    public function seccionesCorreo(): array
+    {
+        $guardado = is_array($this->correo_cierre_secciones) ? $this->correo_cierre_secciones : [];
+        $secciones = [];
+        foreach ([...array_keys(self::SECCIONES_CIERRE), 'por_comprar'] as $clave) {
+            $secciones[$clave] = array_key_exists($clave, $guardado) ? (bool) $guardado[$clave] : true;
+        }
+
+        return $secciones;
+    }
+
+    /** Correos a los que se envía el cierre (sin repetidos ni vacíos). */
+    public function correosCierre(): array
+    {
+        return array_values(array_unique(array_filter(array_map('trim', (array) ($this->correo_cierre_destinos ?? [])))));
     }
 
     public static function actual(): self

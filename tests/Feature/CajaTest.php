@@ -154,6 +154,59 @@ class CajaTest extends TestCase
         $this->movimiento('egreso', 10)->assertCreated();
     }
 
+    // ── Nivelar fondo ───────────────────────────────────────────
+
+    public function test_nivelar_saca_lo_que_pasa_del_fondo_de_90(): void
+    {
+        $this->actuarComo('cajero');
+        $this->abrir(50)->assertCreated();
+        $this->movimiento('ingreso', 75.25)->assertCreated(); // hay $125.25
+        $turno = $this->turno();
+
+        $this->getJson("/api/caja/turnos/{$turno->id}/nivelar")->assertOk()
+            ->assertJson(['fondo' => 90, 'efectivo' => 125.25, 'sacar' => 35.25]);
+        $this->assertSame(1, MovimientoCaja::count()); // ver no registra nada
+
+        $uuid = (string) Str::uuid();
+        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar", ['uuid' => $uuid])->assertOk()
+            ->assertJsonPath('sacar', 35.25)->assertJsonPath('message', 'Saca $35.25 de la caja');
+        // Reintentar con el mismo uuid no saca dos veces
+        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar", ['uuid' => $uuid])->assertOk();
+
+        $this->assertEquals(90, $this->esperado());
+        $egreso = MovimientoCaja::where('tipo', 'egreso')->sole();
+        $this->assertSame('Nivelación de fondo a $90.00', $egreso->concepto);
+    }
+
+    public function test_nivelar_con_menos_del_fondo_no_saca_nada(): void
+    {
+        $this->actuarComo('cajero');
+        $this->abrir(60)->assertCreated();
+        $turno = $this->turno();
+
+        $this->getJson("/api/caja/turnos/{$turno->id}/nivelar")->assertJson(['sacar' => 0]);
+        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar")->assertOk()
+            ->assertJsonPath('movimiento', null);
+
+        $this->assertSame(0, MovimientoCaja::count());
+        $this->assertEquals(60, $this->esperado());
+    }
+
+    public function test_el_fondo_para_nivelar_se_cambia_en_datos_del_negocio(): void
+    {
+        $this->actuarComo('admin');
+        $config = ConfiguracionNegocio::actual();
+        $this->postJson('/api/configuracion/negocio', [
+            'nombre' => $config->nombre, 'moneda' => 'USD', 'simbolo_moneda' => '$',
+            'permitir_stock_negativo' => true, 'fondo_caja' => 120,
+        ])->assertOk();
+        $this->assertEquals(120, ConfiguracionNegocio::actual()->fondo_caja);
+
+        $this->abrir(150)->assertCreated();
+        $this->postJson("/api/caja/turnos/{$this->turno()->id}/nivelar")->assertJsonPath('sacar', 30);
+        $this->assertEquals(120, $this->esperado());
+    }
+
     public function test_metodo_con_referencia_la_exige(): void
     {
         $this->actuarComo('cajero');

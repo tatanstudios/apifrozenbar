@@ -382,11 +382,55 @@ class TurnoApiController extends Controller
 
         AuditoriaService::registrar('caja', 'cerrar_turno', $turno, null, $this->formatoTurno($turno));
 
+        // Cierre por correo (si está encendido): se manda después de responder
+        $porCorreo = \App\Services\CorreoCierreService::alCerrar($turno);
+
         // Ya cerrado se muestra todo, también en cierre ciego
         return response()->json([
             'success' => 1,
-            'message' => 'Turno cerrado',
+            'message' => $porCorreo ? 'Turno cerrado. El cierre se está enviando por correo' : 'Turno cerrado',
+            'correo_enviado' => $porCorreo,
         ] + $this->detalle($turno));
+    }
+
+    // GET /caja/turnos/{turno}/nivelar: cuánto hay que sacar para dejar la caja con el fondo
+    public function verNivelacion(TurnoCaja $turno)
+    {
+        if ($error = $this->turnoAbiertoOFalla($turno)) {
+            return $error;
+        }
+        // Es parte de cerrar: se permite también en el turno de otro (como el cierre)
+        CajaService::exigirCajaAsignada((int) $turno->caja_id, auth()->user());
+
+        return response()->json(['success' => 1] + CajaService::nivelacion($turno));
+    }
+
+    // POST /caja/turnos/{turno}/nivelar: saca lo que pasa del fondo como egreso
+    public function nivelar(Request $request, TurnoCaja $turno)
+    {
+        $validator = validator($request->all(), ['uuid' => 'nullable|uuid']);
+        if ($validator->fails()) {
+            return $this->errorValidacion($validator);
+        }
+        if ($error = $this->turnoAbiertoOFalla($turno)) {
+            return $error;
+        }
+        CajaService::exigirCajaAsignada((int) $turno->caja_id, $request->user());
+
+        $n = CajaService::nivelarFondo($turno, $request->user()->id, $request->uuid);
+        $mov = $n['movimiento'];
+        if ($mov?->wasRecentlyCreated) {
+            AuditoriaService::registrar('caja', 'nivelar_fondo', $mov, null, $mov->toArray(), $mov->concepto);
+        }
+
+        return response()->json([
+            'success'    => 1,
+            'message'    => $mov ? 'Saca $' . number_format($n['sacar'], 2) . ' de la caja' : 'No hay que sacar dinero: la caja tiene el fondo o menos',
+            'fondo'      => $n['fondo'],
+            'efectivo'   => $n['efectivo'],
+            'sacar'      => $n['sacar'],
+            'movimiento' => $mov ? $this->formatoMovimiento($mov->load(['metodoPago', 'usuario'])) : null,
+        ]);
     }
 
     // POST /caja/turnos/{turno}/reabrir

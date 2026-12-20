@@ -41,6 +41,7 @@ return [
         'caja.historial'            => 'Ver historial de cierres',
         'caja.reabrir'              => 'Reabrir turnos cerrados',
         'caja.turno_compartido'     => 'Vender y cobrar en el turno que abrió otra persona',
+        'caja.correo_cierre'        => 'Configurar el envío del cierre por correo',
 
         // Productos e inventario
         'productos.ver'             => 'Ver catálogo de productos',
@@ -132,7 +133,7 @@ return [
         'mesero' => [
             'dashboard.ver',
             'pos.vender', 'pos.descuento', 'pos.anular', 'pos.devolver', 'pos.historial', 'pos.precuentas', 'pos.ver_existencias',
-            'caja.abrir', 'caja.cerrar', 'caja.movimientos', 'caja.arqueo', 'caja.turno_compartido',
+            'caja.abrir', 'caja.cerrar', 'caja.movimientos', 'caja.arqueo', 'caja.turno_compartido', 'caja.correo_cierre',
             'productos.ver', 'inventario.ver', 'inventario.registrar', 'inventario.kardex',
             'proveedores.gestionar', 'compras.ver', 'compras.gestionar', 'cuentas_pagar.gestionar',
             'produccion.ver', 'produccion.registrar', 'mermas.registrar',
@@ -170,6 +171,7 @@ return [
         'caja.arqueo' => 'Hace arqueos parciales: contar el efectivo a media jornada para ver si cuadra, sin cerrar el turno. También imprime el Corte X.',
         'caja.historial' => 'Ve el historial de turnos cerrados de todos los empleados, con su detalle y diferencias, y los reimprime. Si en Datos del negocio está activo el «cierre ciego», solo quien tiene este permiso ve el efectivo esperado antes de contar; los demás cuentan sin saber cuánto debería haber.',
         'caja.turno_compartido' => 'Para varios meseros con su propia tablet y una sola caja: si otra persona ya abrió el turno, puede vender, cobrar mesas, recibir abonos y registrar gastos o movimientos en ese turno sin abrir el suyo. Todo el dinero cae al turno de quien lo abrió (y en su cierre y arqueo), pero cada venta guarda quién la cobró, y el cierre muestra las ventas por empleado. Sin el permiso, si el turno es de otro solo puede cerrarlo para abrir el propio.',
+        'caja.correo_cierre' => 'Configura el ticket de cierre por correo: a qué correos se envía, qué secciones lleva (independientes del ticket impreso) y el interruptor en Caja y turno que enciende o apaga el envío. Con el envío encendido, al cerrar cada turno el cierre llega a esos correos.',
         'caja.reabrir' => 'Reabre un turno ya cerrado (por ejemplo, si se contó mal) con un motivo obligatorio que queda en Auditoría. No se puede si la caja ya tiene otro turno abierto.',
 
         'productos.ver' => 'Ve el catálogo de productos con su clase, precio, costo y existencia, y lo busca por nombre o código de barras. Solo consulta: no puede crear ni editar.',

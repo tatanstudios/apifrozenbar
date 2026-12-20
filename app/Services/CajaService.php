@@ -201,6 +201,56 @@ class CajaService
     }
 
     /**
+     * Nivelar el fondo: cuánto efectivo hay que sacar para que la gaveta quede con el fondo
+     * de Datos del negocio (fondo_caja, $90 por defecto). Si hay menos, no se saca nada.
+     */
+    public static function nivelacion(TurnoCaja $turno): array
+    {
+        $fondo = round((float) ConfiguracionNegocio::actual()->fondo_caja, 2);
+        $efectivo = round(self::resumen($turno)['efectivo_esperado'], 2);
+
+        return [
+            'fondo'    => $fondo,
+            'efectivo' => $efectivo,
+            'sacar'    => round(max($efectivo - $fondo, 0), 2),
+        ];
+    }
+
+    /**
+     * Saca de la caja lo que pasa del fondo, como un egreso «Nivelación de fondo».
+     * Devuelve lo calculado y el movimiento (null si no había nada que sacar).
+     */
+    public static function nivelarFondo(TurnoCaja $turno, int $usuarioId, ?string $uuid = null): array
+    {
+        return DB::transaction(function () use ($turno, $usuarioId, $uuid) {
+            if ($uuid && ($existente = MovimientoCaja::where('uuid', $uuid)->first())) {
+                return ['fondo' => round((float) ConfiguracionNegocio::actual()->fondo_caja, 2),
+                    'efectivo' => null, 'sacar' => (float) $existente->monto, 'movimiento' => $existente];
+            }
+
+            // Bloquear el turno: que nadie venda o saque mientras se calcula
+            $turno = TurnoCaja::whereKey($turno->id)->lockForUpdate()->first();
+            if (!$turno->estaAbierto()) {
+                throw new NegocioException('El turno de caja está cerrado');
+            }
+
+            $n = self::nivelacion($turno);
+            $movimiento = $n['sacar'] > 0
+                ? self::registrarMovimiento(
+                    turno:     $turno,
+                    tipo:      'egreso',
+                    monto:     $n['sacar'],
+                    concepto:  'Nivelación de fondo a $' . number_format($n['fondo'], 2),
+                    usuarioId: $usuarioId,
+                    uuid:      $uuid,
+                )
+                : null;
+
+            return $n + ['movimiento' => $movimiento];
+        });
+    }
+
+    /**
      * Anula un ingreso o egreso manual (los de ventas se revierten desde su documento).
      */
     public static function anularMovimiento(MovimientoCaja $movimiento, ?string $motivo, int $usuarioId): MovimientoCaja

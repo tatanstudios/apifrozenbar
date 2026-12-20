@@ -57,6 +57,94 @@ class NegocioApiController extends Controller
         ]);
     }
 
+    // GET /configuracion/correo-cierre (caja.correo_cierre): a qué correos va el cierre, qué lleva y si está encendido
+    public function correoCierre()
+    {
+        $config = ConfiguracionNegocio::actual();
+
+        return response()->json([
+            'success'   => 1,
+            'activo'    => (bool) $config->correo_cierre_activo,
+            'correos'   => $config->correosCierre(),
+            'data'      => $config->seccionesCorreo(),
+            'secciones' => ConfiguracionNegocio::SECCIONES_CIERRE + ['por_comprar' => 'Por comprar (productos en su mínimo o debajo)'],
+        ]);
+    }
+
+    // PUT /configuracion/correo-cierre (caja.correo_cierre): cada campo es opcional (el interruptor de Caja manda solo «activo»)
+    public function actualizarCorreoCierre(Request $request)
+    {
+        $claves = [...array_keys(ConfiguracionNegocio::SECCIONES_CIERRE), 'por_comprar'];
+        $validator = validator($request->all(), [
+            'activo'      => 'sometimes|boolean',
+            'correos'     => 'sometimes|array|max:20',
+            'correos.*'   => 'required|email|max:150',
+            'secciones'   => 'sometimes|array',
+        ] + collect($claves)->mapWithKeys(fn ($c) => ["secciones.{$c}" => 'sometimes|boolean'])->all(), [
+            'correos.*.email' => 'El correo «:input» no es válido',
+            'correos.max'     => 'Máximo 20 correos',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => 0, 'message' => $validator->errors()->first(), 'errors' => $validator->errors()], 422);
+        }
+        $datos = $validator->validated();
+
+        $config = ConfiguracionNegocio::actual();
+        $antes  = $config->toArray();
+        $cambios = [];
+        if (array_key_exists('correos', $datos)) {
+            $correos = array_values(array_unique(array_map(fn ($c) => mb_strtolower(trim($c)), $datos['correos'])));
+            $cambios['correo_cierre_destinos'] = $correos ?: null;
+        }
+        if (array_key_exists('secciones', $datos)) {
+            $actuales = $config->seccionesCorreo();
+            $cambios['correo_cierre_secciones'] = collect($claves)
+                ->mapWithKeys(fn ($c) => [$c => (bool) ($datos['secciones'][$c] ?? $actuales[$c])])->all();
+        }
+        if (array_key_exists('activo', $datos)) {
+            $cambios['correo_cierre_activo'] = (bool) $datos['activo'];
+        }
+        $config->update($cambios);
+        $config->refresh();
+
+        if ($config->correo_cierre_activo && !$config->correosCierre()) {
+            $config->update(['correo_cierre_activo' => false]);
+            return response()->json(['success' => 0, 'message' => 'Agrega al menos un correo en Ajustes antes de encender el envío'], 422);
+        }
+
+        AuditoriaService::registrar('configuracion', 'correo_cierre', $config, $antes, $config->toArray());
+
+        return response()->json([
+            'success' => 1,
+            'message' => array_key_exists('activo', $datos) && count($datos) === 1
+                ? ($config->correo_cierre_activo ? 'Envío del cierre por correo encendido' : 'Envío del cierre por correo apagado')
+                : 'Cierre por correo guardado',
+            'activo'  => (bool) $config->correo_cierre_activo,
+            'correos' => $config->correosCierre(),
+            'data'    => $config->seccionesCorreo(),
+        ]);
+    }
+
+    // POST /configuracion/correo-cierre/prueba (caja.correo_cierre): manda el último cierre para probar los correos
+    public function probarCorreoCierre()
+    {
+        $turno = \App\Models\TurnoCaja::where('estado', 'cerrado')->latest('cerrado_at')->latest('id')->first();
+        if (!$turno) {
+            return response()->json(['success' => 0, 'message' => 'Todavía no hay un turno cerrado para enviar de prueba'], 422);
+        }
+
+        try {
+            $correos = \App\Services\CorreoCierreService::enviar($turno);
+        } catch (\App\Exceptions\NegocioException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json(['success' => 0, 'message' => 'No se pudo enviar el correo. Revisa la configuración de correo del servidor.'], 422);
+        }
+
+        return response()->json(['success' => 1, 'message' => 'Se envió el último cierre (turno #' . $turno->id . ') a ' . implode(', ', $correos)]);
+    }
+
     // PUT /configuracion/orden-menu (configuracion.gestionar): orden de los botones del menú de inicio.
     // Lista de claves de módulo de la tablet; vacía = orden de fábrica
     public function actualizarOrdenMenu(Request $request)
@@ -139,6 +227,7 @@ class NegocioApiController extends Controller
             'descuento_max_sin_autorizacion' => 'nullable|numeric|min:0|max:100',
             'cierre_ciego'            => 'nullable|boolean',
             'aviso_cambio'            => 'nullable|boolean',
+            'fondo_caja'              => 'nullable|numeric|min:0|max:99999',
             'ticket_por_comprar'      => 'nullable|boolean',
             'mensaje_ticket'          => 'nullable|string|max:500',
         ], [
@@ -168,6 +257,11 @@ class NegocioApiController extends Controller
             $datos = $validator->safe()->except('logo');
             if (array_key_exists('descuento_max_sin_autorizacion', $datos)) {
                 $datos['descuento_max_sin_autorizacion'] = (float) ($datos['descuento_max_sin_autorizacion'] ?? 0);
+            }
+
+            // Fondo de caja vacío = se queda el que estaba
+            if (array_key_exists('fondo_caja', $datos) && ($datos['fondo_caja'] === null || $datos['fondo_caja'] === '')) {
+                unset($datos['fondo_caja']);
             }
 
             // Normalizar booleanos que llegan como string desde multipart

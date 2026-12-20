@@ -583,6 +583,10 @@ class ImpresionService
             $doc->linea('Anticipo recibido: $ ' . $numero($venta->anticipo_aplicado))
                 ->linea('Pagado hoy: $ ' . $numero((float) $venta->total - (float) $venta->anticipo_aplicado));
         }
+        // Lo cobrado con cada forma de pago usada (Efectivo, Tarjeta, Transferencia...)
+        foreach (self::cobradoPorMetodo($venta) as $metodo => $monto) {
+            $doc->linea("{$metodo}: $ " . $numero($monto));
+        }
 
         $doc->alinear('izquierda')
             ->parrafo('Condición de la operación: ' . self::condicion($venta));
@@ -616,6 +620,17 @@ class ImpresionService
             return 'Anticipo';
         }
         return $metodos->isEmpty() ? 'Efectivo' : $metodos->join(', ', ' y ');
+    }
+
+    // Monto aplicado (sin el cambio) por forma de pago, en el orden en que se usaron
+    public static function cobradoPorMetodo(Venta $venta): array
+    {
+        $cobrado = [];
+        foreach ($venta->pagos as $p) {
+            $nombre = $p->metodoPago?->nombre ?? 'Pago';
+            $cobrado[$nombre] = ($cobrado[$nombre] ?? 0) + (float) $p->monto;
+        }
+        return array_filter($cobrado, fn ($m) => $m > 0);
     }
 
     // str_pad que cuenta letras con tilde como un solo carácter
@@ -749,7 +764,8 @@ class ImpresionService
         return $lineas;
     }
 
-    public static function cierre(TurnoCaja $turno, Impresora $impresora): EscPos
+    /** @param array|null $ver secciones a incluir (el correo usa las suyas); null = las del ticket impreso */
+    public static function cierre(TurnoCaja $turno, Impresora $impresora, ?array $ver = null): EscPos
     {
         $negocio = ConfiguracionNegocio::actual();
         $turno->loadMissing(['caja', 'usuarioApertura', 'usuarioCierre', 'arqueos']);
@@ -772,7 +788,7 @@ class ImpresionService
         $detalle = CajaService::detalleTurno($turno);
         $cantidad = fn ($v, $u) => rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.') . ($u ? " {$u}" : '');
         // Secciones que el administrador dejó encendidas (Configuración › Ticket de cierre)
-        $ver = $negocio->seccionesCierre();
+        $ver ??= $negocio->seccionesCierre();
 
         if ($ver['total_vendido']) {
             $doc->separador()->negrita()

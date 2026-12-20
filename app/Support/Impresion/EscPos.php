@@ -15,6 +15,9 @@ class EscPos
     private const GS  = "\x1D";
 
     private string $datos = '';
+    // Copia en texto simple (UTF-8, alineada a las columnas) para mandar el documento por correo
+    private string $plano = '';
+    private string $alineacion = 'izquierda';
 
     public function __construct(private readonly int $ancho = 48)
     {
@@ -36,6 +39,7 @@ class EscPos
             default   => 0,
         };
         $this->datos .= self::ESC . 'a' . chr($n);
+        $this->alineacion = $alineacion;
         return $this;
     }
 
@@ -67,6 +71,13 @@ class EscPos
 
     public function linea(string $texto = ''): self
     {
+        $libre = max($this->ancho - mb_strlen($texto), 0);
+        $this->plano .= match ($this->alineacion) {
+            'centro'  => str_repeat(' ', intdiv($libre, 2)) . $texto,
+            'derecha' => str_repeat(' ', $libre) . $texto,
+            default   => $texto,
+        } . "\n";
+
         return $this->texto($texto . "\n");
     }
 
@@ -99,6 +110,7 @@ class EscPos
     public function avanzar(int $lineas = 1): self
     {
         $this->datos .= self::ESC . 'd' . chr(max(0, min($lineas, 255)));
+        $this->plano .= str_repeat("\n", max(0, min($lineas, 255)));
         return $this;
     }
 
@@ -129,6 +141,12 @@ class EscPos
     {
         $this->datos .= self::ESC . '~' . chr($this->ancho);
         return $this;
+    }
+
+    /** El documento como texto simple (sin comandos de impresora), para el correo. */
+    public function textoPlano(): string
+    {
+        return rtrim($this->plano) . "\n";
     }
 
     public function bytes(): string

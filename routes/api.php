@@ -70,6 +70,13 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::get('/configuracion/negocio', [NegocioApiController::class, 'mostrar']);
     Route::post('/configuracion/negocio', [NegocioApiController::class, 'actualizar'])->middleware('permission:configuracion.gestionar');
 
+    // Cierre por correo: correos, secciones e interruptor de envío (administrador y mesero)
+    Route::middleware('permission:caja.correo_cierre')->group(function () {
+        Route::get('/configuracion/correo-cierre', [NegocioApiController::class, 'correoCierre']);
+        Route::put('/configuracion/correo-cierre', [NegocioApiController::class, 'actualizarCorreoCierre']);
+        Route::post('/configuracion/correo-cierre/prueba', [NegocioApiController::class, 'probarCorreoCierre']);
+    });
+
     // Qué imprime el ticket de cierre de turno: quien gestiona la configuración (el administrador)
     Route::middleware('permission:configuracion.gestionar')->group(function () {
         Route::get('/configuracion/ticket-cierre', [NegocioApiController::class, 'ticketCierre']);
@@ -219,6 +226,9 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::post('/caja/turnos/{turno}/movimientos', [TurnoApiController::class, 'movimiento'])->middleware('permission:caja.movimientos');
     Route::post('/caja/movimientos/{movimiento}/anular', [TurnoApiController::class, 'anularMovimiento'])->middleware('permission:caja.movimientos');
     Route::post('/caja/turnos/{turno}/arqueos', [TurnoApiController::class, 'arqueo'])->middleware('permission:caja.arqueo');
+    // Nivelar el fondo (dejar la caja con el fondo de Datos del negocio): desde caja y desde el cierre
+    Route::get('/caja/turnos/{turno}/nivelar', [TurnoApiController::class, 'verNivelacion'])->middleware('permission:caja.movimientos|caja.cerrar');
+    Route::post('/caja/turnos/{turno}/nivelar', [TurnoApiController::class, 'nivelar'])->middleware('permission:caja.movimientos|caja.cerrar');
     Route::post('/caja/turnos/{turno}/cerrar', [TurnoApiController::class, 'cerrar'])->middleware('permission:caja.cerrar');
     Route::post('/caja/turnos/{turno}/reabrir', [TurnoApiController::class, 'reabrir'])->middleware('permission:caja.reabrir');
     Route::get('/caja/turnos', [TurnoApiController::class, 'historial'])->middleware('permission:caja.historial');
