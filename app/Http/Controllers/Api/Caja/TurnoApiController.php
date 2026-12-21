@@ -182,6 +182,8 @@ class TurnoApiController extends Controller
             'turno_ajeno' => $ajeno,
             // Datos del negocio → «Avisar si no alcanza el cambio» (lo usa la ventana de cobro)
             'aviso_cambio' => (bool) ConfiguracionNegocio::actual()->aviso_cambio,
+            // Datos del negocio → fondo de caja: al cerrar se retira lo que pase de este monto
+            'fondo_caja' => CajaService::fondoConfigurado(),
             // Interruptor de Caja y turno: imprimir el ticket al cerrar
             'imprimir_cierre' => (bool) ConfiguracionNegocio::actual()->imprimir_cierre_activo,
         ] + ($turno ? $this->detalle($turno, $this->ocultarEsperado($request)) : ['turno' => null] + $this->alAbrir($caja)));
@@ -203,8 +205,8 @@ class TurnoApiController extends Controller
                 'cerro'            => $anterior->usuarioCierre?->nombre,
                 'efectivo_contado' => $anterior->efectivo_contado !== null ? (float) $anterior->efectivo_contado : null,
             ] : null,
-            // El efectivo no se retira al cerrar: lo contado queda como fondo del siguiente turno
-            'fondo_sugerido' => CajaService::efectivoQueQuedo($caja->id),
+            // Todo turno abre con el fondo de Datos del negocio
+            'fondo_sugerido' => CajaService::fondoConfigurado(),
             'por_comprar' => InventarioService::productosEnAlerta(),
         ];
     }
@@ -214,12 +216,9 @@ class TurnoApiController extends Controller
     {
         $validator = validator($request->all(), [
             'caja_id'        => 'required|integer|exists:cajas,id',
-            'fondo_inicial'  => 'nullable|numeric|min:0|max:99999',
-            'denominaciones' => 'nullable|array',
             'observaciones'  => 'nullable|string|max:500',
         ], [
-            'caja_id.required'       => 'Selecciona la caja',
-            'fondo_inicial.min'      => 'El fondo inicial no puede ser negativo',
+            'caja_id.required' => 'Selecciona la caja',
         ]);
         if ($validator->fails()) {
             return $this->errorValidacion($validator);
@@ -228,15 +227,11 @@ class TurnoApiController extends Controller
         // Quien tiene caja asignada solo abre turno en esa
         CajaService::exigirCajaAsignada((int) $request->caja_id, $request->user());
 
-        // Lo que quedó en la gaveta al cerrar el turno anterior pasa al nuevo turno
+        // Lo que quedó en la gaveta al cerrar el turno anterior (para la auditoría)
         $queQuedo = CajaService::efectivoQueQuedo((int) $request->caja_id);
 
-        // Si se contó por denominaciones, manda el conteo del servidor; sin monto, lo que quedó
-        $fondo = $request->filled('denominaciones')
-            ? CajaService::totalDenominaciones(array_filter($request->denominaciones, fn ($c) => (int) $c > 0))
-            : ($request->filled('fondo_inicial') ? (float) $request->fondo_inicial : ($queQuedo ?? 0.0));
-
-        // Abrir con otro monto ya no pide explicación: la auditoría guarda el fondo y lo que quedó
+        // Siempre el fondo de Datos del negocio: no se toma el monto que mande el dispositivo
+        $fondo = CajaService::fondoConfigurado();
 
         // El turno es de quien inició sesión: cada empleado entra con su usuario y abre su turno
         $responsable = $request->user();
@@ -247,7 +242,6 @@ class TurnoApiController extends Controller
             'caja_id'        => $turno->caja_id,
             'fondo_inicial'  => $fondo,
             'fondo_anterior' => $queQuedo,
-            'denominaciones' => $request->denominaciones,
         ]);
 
         return response()->json([
@@ -396,51 +390,6 @@ class TurnoApiController extends Controller
         ] + $this->detalle($turno));
     }
 
-    // GET /caja/turnos/{turno}/nivelar: cuánto hay que sacar o meter para dejar la caja con el fondo
-    public function verNivelacion(TurnoCaja $turno)
-    {
-        if ($error = $this->turnoAbiertoOFalla($turno)) {
-            return $error;
-        }
-        // Es parte de cerrar: se permite también en el turno de otro (como el cierre)
-        CajaService::exigirCajaAsignada((int) $turno->caja_id, auth()->user());
-
-        return response()->json(['success' => 1] + CajaService::nivelacion($turno));
-    }
-
-    // POST /caja/turnos/{turno}/nivelar: lo que sobra sale como egreso, lo que falta entra como ingreso
-    public function nivelar(Request $request, TurnoCaja $turno)
-    {
-        $validator = validator($request->all(), ['uuid' => 'nullable|uuid']);
-        if ($validator->fails()) {
-            return $this->errorValidacion($validator);
-        }
-        if ($error = $this->turnoAbiertoOFalla($turno)) {
-            return $error;
-        }
-        CajaService::exigirCajaAsignada((int) $turno->caja_id, $request->user());
-
-        $n = CajaService::nivelarFondo($turno, $request->user()->id, $request->uuid);
-        $mov = $n['movimiento'];
-        if ($mov?->wasRecentlyCreated) {
-            AuditoriaService::registrar('caja', 'nivelar_fondo', $mov, null, $mov->toArray(), $mov->concepto);
-        }
-
-        return response()->json([
-            'success'    => 1,
-            'message'    => match (true) {
-                $n['sacar'] > 0 => 'Saca $' . number_format($n['sacar'], 2) . ' de la caja',
-                $n['meter'] > 0 => 'Mete $' . number_format($n['meter'], 2) . ' a la caja',
-                default         => 'La caja ya tiene el fondo exacto',
-            },
-            'fondo'      => $n['fondo'],
-            'efectivo'   => $n['efectivo'],
-            'sacar'      => $n['sacar'],
-            'meter'      => $n['meter'],
-            'movimiento' => $mov ? $this->formatoMovimiento($mov->load(['metodoPago', 'usuario'])) : null,
-        ]);
-    }
-
     // POST /caja/turnos/{turno}/reabrir
     public function reabrir(Request $request, TurnoCaja $turno)
     {
@@ -511,7 +460,7 @@ class TurnoApiController extends Controller
             'devoluciones' => $suma($movs, 'devolucion'),
             'ingresos'     => round($suma($movs, 'ingreso') + $suma($movs, 'abono') + $suma($movs, 'anticipo'), 2),
             'egresos'      => round($suma($movs, 'egreso') + $suma($movs, 'gasto') + $suma($movs, 'pago_proveedor'), 2),
-            'num_ventas'   => $movs->where('tipo', 'venta')->count(),
+            'num_ventas'   => CajaService::contarVentas($movs),
         ];
 
         $cajas = Caja::with(['turnoAbierto.usuarioApertura:id,nombre'])->orderByDesc('activo')->orderBy('nombre')->get()
@@ -526,6 +475,7 @@ class TurnoApiController extends Controller
                     'cerro'            => $ultimoCierre->usuarioCierre?->nombre,
                     'total_ventas'     => (float) $ultimoCierre->total_ventas,
                     'efectivo_contado' => $ultimoCierre->efectivo_contado !== null ? (float) $ultimoCierre->efectivo_contado : null,
+                    'retiro'           => CajaService::retiroAlCerrar($ultimoCierre),
                     'diferencia'       => $ultimoCierre->diferencia !== null ? (float) $ultimoCierre->diferencia : null,
                 ] : null;
 
@@ -544,7 +494,7 @@ class TurnoApiController extends Controller
                         'efectivo_esperado' => $esperado,
                         'por_metodo'        => $metodosTurno,
                         'ventas_por_usuario' => $movs->where('tipo', 'venta')->groupBy('usuario_id')
-                            ->map(fn ($g) => ['usuario' => $g->first()->usuario?->nombre, 'cantidad' => $g->count(), 'total' => round((float) $g->sum('monto'), 2)])
+                            ->map(fn ($g) => ['usuario' => $g->first()->usuario?->nombre, 'cantidad' => CajaService::contarVentas($g), 'total' => round((float) $g->sum('monto'), 2)])
                             ->sortByDesc('total')->values(),
                         'ultimo_arqueo'     => $arqueo ? [
                             'fecha'         => $arqueo->created_at->format('Y-m-d H:i'),
@@ -560,8 +510,8 @@ class TurnoApiController extends Controller
                     'nombre' => $caja->nombre,
                     'activo' => $caja->activo,
                     'estado' => $turno ? 'abierta' : 'cerrada',
-                    // Lo que debería haber en la gaveta: en vivo si está abierta; si no, lo contado al cerrar
-                    'efectivo_en_gaveta' => $enCurso ? $enCurso['efectivo_esperado'] : ($cierre['efectivo_contado'] ?? null),
+                    // Lo que debería haber en la gaveta: en vivo si está abierta; si no, lo que quedó tras el retiro del cierre
+                    'efectivo_en_gaveta' => $enCurso ? $enCurso['efectivo_esperado'] : CajaService::efectivoQueQuedo($caja->id),
                     'turno'         => $enCurso,
                     'ultimo_cierre' => $cierre,
                 ];

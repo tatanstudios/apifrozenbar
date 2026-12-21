@@ -148,7 +148,8 @@ class DiaCompletoTest extends TestCase
         // ── 1. Ana abre su turno ──
         $ana = $this->crearUsuario('mesero', ['nombre' => 'Ana']);
         Sanctum::actingAs($ana, ['*'], 'sanctum');
-        $turnoId = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id, 'fondo_inicial' => 20])
+        $this->fondoDeCaja(20);
+        $turnoId = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id])
             ->assertSuccessful()->json('turno.id');
         $this->assertNotNull($turnoId);
 

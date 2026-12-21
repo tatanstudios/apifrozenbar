@@ -235,7 +235,8 @@ class ProduccionTest extends TestCase
         $merma()->assertCreated();
         $this->assertNull(Merma::first()->turno_id);
 
-        $turnoId = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => Caja::first()->id, 'fondo_inicial' => 20])->json('turno.id');
+        $this->fondoDeCaja(20);
+        $turnoId = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => Caja::first()->id])->json('turno.id');
         $merma()->assertCreated();
         $receta = $this->crearReceta()->json('receta.id');
         $this->producir($receta)->assertCreated();

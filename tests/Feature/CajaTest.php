@@ -32,9 +32,9 @@ class CajaTest extends TestCase
     // El turno lo abre y lo cierra el usuario de la sesión
     private function abrir(float $fondo = 50, array $extra = [])
     {
-        return $this->postJson('/api/caja/turnos/abrir', array_merge([
-            'caja_id' => $this->caja->id, 'fondo_inicial' => $fondo,
-        ], $extra));
+        $this->fondoDeCaja($fondo);
+
+        return $this->postJson('/api/caja/turnos/abrir', array_merge(['caja_id' => $this->caja->id], $extra));
     }
 
     private function cerrarTurno(int $turnoId, array $datos)
@@ -61,13 +61,16 @@ class CajaTest extends TestCase
 
     // ── Apertura ────────────────────────────────────────────────
 
-    public function test_abrir_turno_con_denominaciones_calcula_el_fondo_en_el_servidor(): void
+    public function test_el_turno_siempre_abre_con_el_fondo_de_ajustes(): void
     {
         $cajero = $this->actuarComo('cajero');
+        $this->fondoDeCaja(90);
+        $this->getJson("/api/caja/turno-actual?caja_id={$this->caja->id}")->assertJsonPath('fondo_sugerido', 90);
 
-        $this->abrir(999, ['denominaciones' => ['20' => 2, '1' => 5, '0.25' => 4, '0.10' => 0]])
+        // Aunque el dispositivo mande otro monto o un conteo
+        $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id, 'fondo_inicial' => 999, 'denominaciones' => ['20' => 2]])
             ->assertCreated()
-            ->assertJsonPath('turno.fondo_inicial', 46)
+            ->assertJsonPath('turno.fondo_inicial', 90)
             ->assertJsonPath('turno.estado', 'abierto');
 
         $this->assertSame($cajero->id, $this->turno()->usuario_apertura_id);
@@ -125,9 +128,10 @@ class CajaTest extends TestCase
     {
         $this->actuarComo('cajero');
 
-        $this->abrir(0, ['denominaciones' => ['3' => 1]])->assertStatus(422);
-        $this->abrir(0, ['denominaciones' => ['20' => 1.5]])->assertStatus(422);
-        $this->assertSame(0, TurnoCaja::count());
+        $this->abrir(50)->assertCreated();
+        $this->cerrarTurno($this->turno()->id, ['denominaciones' => ['3' => 1]])->assertStatus(422);
+        $this->cerrarTurno($this->turno()->id, ['denominaciones' => ['20' => 1.5]])->assertStatus(422);
+        $this->assertTrue($this->turno()->estaAbierto());
     }
 
     // ── Ingresos, egresos y anulaciones ─────────────────────────
@@ -154,30 +158,6 @@ class CajaTest extends TestCase
         $this->movimiento('egreso', 10)->assertCreated();
     }
 
-    // ── Nivelar fondo ───────────────────────────────────────────
-
-    public function test_nivelar_saca_lo_que_pasa_del_fondo_de_90(): void
-    {
-        $this->actuarComo('cajero');
-        $this->abrir(50)->assertCreated();
-        $this->movimiento('ingreso', 75.25)->assertCreated(); // hay $125.25
-        $turno = $this->turno();
-
-        $this->getJson("/api/caja/turnos/{$turno->id}/nivelar")->assertOk()
-            ->assertJson(['fondo' => 90, 'efectivo' => 125.25, 'sacar' => 35.25]);
-        $this->assertSame(1, MovimientoCaja::count()); // ver no registra nada
-
-        $uuid = (string) Str::uuid();
-        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar", ['uuid' => $uuid])->assertOk()
-            ->assertJsonPath('sacar', 35.25)->assertJsonPath('message', 'Saca $35.25 de la caja');
-        // Reintentar con el mismo uuid no saca dos veces
-        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar", ['uuid' => $uuid])->assertOk();
-
-        $this->assertEquals(90, $this->esperado());
-        $egreso = MovimientoCaja::where('tipo', 'egreso')->sole();
-        $this->assertSame('Nivelación de fondo a $90.00', $egreso->concepto);
-    }
-
     public function test_interruptor_para_imprimir_el_cierre_al_cerrar(): void
     {
         $this->actuarComo('cajero');
@@ -193,49 +173,41 @@ class CajaTest extends TestCase
         $this->putJson('/api/configuracion/imprimir-cierre', ['activo' => true])->assertForbidden();
     }
 
-    public function test_nivelar_con_menos_del_fondo_mete_lo_que_falta(): void
+    // ── Retiro al cerrar ────────────────────────────────────────
+
+    public function test_al_cerrar_dice_cuanto_retirar_para_dejar_el_fondo(): void
     {
         $this->actuarComo('cajero');
-        $this->abrir(40)->assertCreated();
-        $turno = $this->turno();
+        $this->abrir(90)->assertCreated()->assertJsonPath('resumen.retiro', null);
+        $this->movimiento('ingreso', 45)->assertCreated();
 
-        $this->getJson("/api/caja/turnos/{$turno->id}/nivelar")->assertJson(['sacar' => 0, 'meter' => 50]);
-        $uuid = (string) Str::uuid();
-        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar", ['uuid' => $uuid])->assertOk()
-            ->assertJsonPath('meter', 50)->assertJsonPath('message', 'Mete $50.00 a la caja');
-        // Reintentar con el mismo uuid no mete dos veces
-        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar", ['uuid' => $uuid])->assertOk()->assertJsonPath('meter', 50);
+        $this->cerrarTurno($this->turno()->id, ['efectivo_contado' => 135])->assertOk()
+            ->assertJsonPath('turno.diferencia', 0)
+            ->assertJsonPath('resumen.retiro', ['fondo' => 90, 'retirar' => 45, 'faltante' => 0, 'queda' => 90]);
+        // El retiro no es un egreso: no toca las ventas ni el cuadre
+        $this->assertSame(1, MovimientoCaja::count());
 
-        $this->assertEquals(90, $this->esperado());
-        $ingreso = MovimientoCaja::sole();
-        $this->assertSame('ingreso', $ingreso->tipo);
-        $this->assertSame('Nivelación de fondo a $90.00', $ingreso->concepto);
+        // Cambiar el fondo después no cambia el cierre ya hecho; el siguiente turno sí lo usa
+        $cerrado = $this->turno();
+        $this->abrir(120)->assertCreated()->assertJsonPath('turno.fondo_inicial', 120);
+        $this->assertEquals(45, CajaService::retiroAlCerrar($cerrado)['retirar']);
     }
 
-    public function test_nivelar_con_el_fondo_exacto_no_registra_nada(): void
+    public function test_al_cerrar_con_menos_del_fondo_no_se_retira_nada(): void
     {
         $this->actuarComo('cajero');
         $this->abrir(90)->assertCreated();
-        $turno = $this->turno();
+        $this->movimiento('egreso', 10)->assertCreated();
 
-        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar")->assertOk()
-            ->assertJsonPath('movimiento', null)->assertJsonPath('message', 'La caja ya tiene el fondo exacto');
-        $this->assertSame(0, MovimientoCaja::count());
+        $this->cerrarTurno($this->turno()->id, ['efectivo_contado' => 80])->assertOk()
+            ->assertJsonPath('resumen.retiro', ['fondo' => 90, 'retirar' => 0, 'faltante' => 10, 'queda' => 80]);
     }
 
-    public function test_el_fondo_para_nivelar_se_cambia_en_datos_del_negocio(): void
+    public function test_el_boton_de_nivelar_ya_no_existe(): void
     {
         $this->actuarComo('admin');
-        $config = ConfiguracionNegocio::actual();
-        $this->postJson('/api/configuracion/negocio', [
-            'nombre' => $config->nombre, 'moneda' => 'USD', 'simbolo_moneda' => '$',
-            'permitir_stock_negativo' => true, 'fondo_caja' => 120,
-        ])->assertOk();
-        $this->assertEquals(120, ConfiguracionNegocio::actual()->fondo_caja);
-
-        $this->abrir(150)->assertCreated();
-        $this->postJson("/api/caja/turnos/{$this->turno()->id}/nivelar")->assertJsonPath('sacar', 30);
-        $this->assertEquals(120, $this->esperado());
+        $this->abrir()->assertCreated();
+        $this->postJson("/api/caja/turnos/{$this->turno()->id}/nivelar")->assertNotFound();
     }
 
     public function test_metodo_con_referencia_la_exige(): void
@@ -377,31 +349,6 @@ class CajaTest extends TestCase
             ->assertJsonPath('resumen.efectivo_esperado', 50);
         $this->movimiento('egreso', 80)->assertStatus(422)
             ->assertJsonPath('message', 'No hay suficiente efectivo en caja: disponible $50.00');
-    }
-
-    public function test_lo_contado_al_cerrar_queda_como_fondo_del_siguiente_turno(): void
-    {
-        $this->actuarComo('cajero');
-        $this->abrir(50)->assertCreated();
-        $this->movimiento('ingreso', 30)->assertCreated();
-        $this->cerrarTurno($this->turno()->id, ['efectivo_contado' => 78])->assertOk();
-
-        // Quien abre ve lo que quedó en la gaveta
-        $this->getJson("/api/caja/turno-actual?caja_id={$this->caja->id}")
-            ->assertOk()
-            ->assertJsonPath('fondo_sugerido', 78)
-            ->assertJsonPath('turno_anterior.efectivo_contado', 78);
-
-        // Sin monto, se abre con lo que quedó
-        $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id])
-            ->assertCreated()
-            ->assertJsonPath('turno.fondo_inicial', 78);
-
-        // Otro monto se acepta sin observaciones; la auditoría guarda lo que quedó
-        $this->cerrarTurno($this->turno()->id, ['efectivo_contado' => 78])->assertOk();
-        $this->abrir(20)
-            ->assertCreated()
-            ->assertJsonPath('turno.fondo_inicial', 20);
     }
 
     public function test_turno_actual_sin_turno_devuelve_null(): void

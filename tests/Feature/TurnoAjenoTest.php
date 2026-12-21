@@ -81,7 +81,8 @@ class TurnoAjenoTest extends TestCase
             ->assertJsonPath('turno.usuario_apertura', 'Mesero 1')
             ->assertJsonPath('turno.usuario_cierre', 'Mesero 2');
 
-        $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id, 'fondo_inicial' => 20])->assertCreated();
+        $this->fondoDeCaja(20);
+        $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id])->assertCreated();
         $this->getJson("/api/caja/turno-actual?caja_id={$this->caja->id}")->assertJsonPath('turno_ajeno', false);
 
         $this->vender()->assertCreated();

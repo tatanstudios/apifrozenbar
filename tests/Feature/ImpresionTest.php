@@ -655,37 +655,81 @@ class ImpresionTest extends TestCase
         $this->assertMatchesRegularExpression('/Debe haber en caja\s+\$22\.25/', $texto);
     }
 
-    public function test_cierre_muestra_la_venta_aparte_del_fondo_nivelado(): void
+    public function test_cierre_dice_cuanto_retirar_y_la_venta_aparte_del_fondo(): void
     {
         $this->impresora(['predeterminada' => true]);
-        \App\Models\ConfiguracionNegocio::actual()->update(['fondo_caja' => 15]);
+        $this->fondoDeCaja(20); // con el que abrió
         $usuario = $this->actuarComo('admin');
-
-        // Abre con $20 y nivela a $15 antes de vender: sale un egreso de $5 que no es gasto
-        CajaService::nivelarFondo($this->turno, $usuario->id);
         $this->vender([['producto_id' => $this->cafe->id, 'cantidad' => 2]], 'Efectivo', 5); // $2.50
         CajaService::registrarMovimiento($this->turno, 'egreso', 1, 'Verdulería', $usuario->id);
-        // Al final vuelve a nivelar: los $1.50 que sobran son venta que se retira
-        CajaService::nivelarFondo($this->turno, $usuario->id);
-        CajaService::cerrar($this->turno, null, 15, $usuario->id);
-
-        $resumen = CajaService::resumen($this->turno->fresh());
-        $this->assertEquals(15, $resumen['fondo_turno']);
-        $this->assertEquals(-5, $resumen['nivelacion']['nivelacion_apertura']);
-        $this->assertEquals(1.5, $resumen['nivelacion']['nivelacion_retiro']);
+        CajaService::cerrar($this->turno, null, 21.5, $usuario->id);
 
         $this->postJson("/api/impresion/turnos/{$this->turno->id}")->assertJsonPath('impreso', true);
         $texto = $this->transporte->texto();
-        $this->assertMatchesRegularExpression('/Fondo inicial\s+\$20\.00/', $texto);
+        $this->assertMatchesRegularExpression('/RETIRAR DE CAJA\s+\$1\.50/', $texto);
+        $this->assertMatchesRegularExpression('/Queda para el sig\. turno\s+\$20\.00/', $texto);
+        $this->assertMatchesRegularExpression('/Fondo del turno\s+\$20\.00/', $texto);
+        $this->assertMatchesRegularExpression('/VENTA DEL TURNO\s+\$2\.50/', $texto);
+        $this->assertStringNotContainsString('ivelación', $texto);
+        $this->assertStringNotContainsString('Falta para el fondo', $texto);
+    }
+
+    public function test_cierre_separa_lo_vendido_por_forma_de_pago(): void
+    {
+        $this->impresora(['predeterminada' => true]);
+        $usuario = $this->actuarComo('admin', ['nombre' => 'Ana']);
+        $id = fn (string $m) => MetodoPago::where('nombre', $m)->value('id');
+        $vender = fn (int $cafes, array $pagos) => $this->postJson('/api/pos/ventas', [
+            'uuid' => (string) Str::uuid(), 'caja_id' => $this->caja->id,
+            'items' => [['producto_id' => $this->cafe->id, 'cantidad' => $cafes]], 'pagos' => $pagos,
+        ])->assertCreated()->json('venta');
+
+        $efectivo = $vender(4, [['metodo_pago_id' => $id('Efectivo'), 'monto' => 20]]); // $5.00 con cambio
+        $vender(2, [['metodo_pago_id' => $id('Tarjeta'), 'monto' => 2.5]]);
+        $vender(6, [['metodo_pago_id' => $id('Transferencia'), 'monto' => 7.5, 'referencia' => 'T-1']]);
+        $vender(4, [['metodo_pago_id' => $id('Tarjeta'), 'monto' => 2], ['metodo_pago_id' => $id('Efectivo'), 'monto' => 3]]); // mixto
+        $anulada = $vender(1, [['metodo_pago_id' => $id('Tarjeta'), 'monto' => 1.25]]);
+        $this->postJson("/api/pos/ventas/{$anulada['id']}/anular", ['motivo' => 'Error', 'caja_id' => $this->caja->id])->assertOk();
+        $this->postJson("/api/pos/ventas/{$efectivo['id']}/devoluciones", [
+            'uuid' => (string) Str::uuid(), 'caja_id' => $this->caja->id, 'motivo' => 'Frío',
+            'items' => [['venta_detalle_id' => $efectivo['detalles'][0]['id'], 'cantidad' => 1, 'reingresa_inventario' => true]],
+        ])->assertCreated();
+        CajaService::registrarMovimiento($this->turno, 'egreso', 4, 'Hielo', $usuario->id);
+        CajaService::registrarMovimiento($this->turno, 'ingreso', 3, 'Cambio', $usuario->id, $id('Tarjeta'));
+
+        $this->postJson("/api/impresion/turnos/{$this->turno->id}")->assertJsonPath('impreso', true);
+        $texto = $this->transporte->texto();
+        // Ni el egreso, ni el ingreso, ni la venta anulada cuentan; la devolución sí resta
+        $this->assertMatchesRegularExpression('/Efectivo\s+\$6\.75/', $texto);      // 5 + 3 − 1.25
+        $this->assertMatchesRegularExpression('/Tarjeta\s+\$4\.50/', $texto);       // 2.50 + 2
+        $this->assertMatchesRegularExpression('/Transferencia\s+\$7\.50/', $texto);
+        $this->assertStringNotContainsString('Crédito', $texto);
+        $this->assertMatchesRegularExpression('/VENTA DEL TURNO\s+\$18\.75/', $texto); // la suma de las tres
+        $this->assertMatchesRegularExpression('/Ana \(4\)\s+\$20\.00/', $texto);  // el pago mixto es una venta
+
+        // «Ventas por empleado» se apaga en Ajustes › Ticket de cierre
+        $this->putJson('/api/configuracion/ticket-cierre', ['ventas_por_usuario' => false])->assertOk();
+        $this->postJson("/api/impresion/turnos/{$this->turno->id}")->assertJsonPath('impreso', true);
+        $this->assertStringNotContainsString('Ventas por empleado', $this->transporte->texto(1));
+    }
+
+    public function test_un_cierre_viejo_con_nivelacion_se_reimprime_como_antes(): void
+    {
+        $this->impresora(['predeterminada' => true]);
+        $usuario = $this->actuarComo('admin');
+        CajaService::registrarMovimiento($this->turno, 'egreso', 5, 'Nivelación de fondo a $15.00', $usuario->id);
+        $this->vender([['producto_id' => $this->cafe->id, 'cantidad' => 2]], 'Efectivo', 5); // $2.50
+        $turno = CajaService::cerrar($this->turno, null, 17.5, $usuario->id);
+        // Los cierres viejos no guardaban el fondo
+        $turno->update(['resumen' => collect($turno->resumen)->except('fondo_caja')->all()]);
+
+        $this->postJson("/api/impresion/turnos/{$turno->id}")->assertJsonPath('impreso', true);
+        $texto = $this->transporte->texto();
         $this->assertMatchesRegularExpression('/Nivelación de fondo\s+-\$5\.00/', $texto);
         $this->assertMatchesRegularExpression('/Fondo del turno\s+\$15\.00/', $texto);
-        $this->assertMatchesRegularExpression('/Egresos\s+-\$1\.00/', $texto); // sin la nivelación
-        $this->assertMatchesRegularExpression('/Retiro \(nivelación\)\s+-\$1\.50/', $texto);
-        $this->assertMatchesRegularExpression('/VENTA DEL TURNO\s+\$2\.50/', $texto);
-        $this->assertMatchesRegularExpression('/Efectivo sin el fondo\s+\$1\.50/', $texto);
-        // En gastos y salidas va el retiro del final, no la nivelación de apertura ($1 + $1.50)
-        $this->assertSame(1, substr_count($texto, 'Nivelación de fondo a $15.00'));
-        $this->assertMatchesRegularExpression('/Total\s+\$2\.50/', $texto);
+        $this->assertMatchesRegularExpression('/Queda para el sig\. turno\s+\$17\.50/', $texto);
+        $this->assertMatchesRegularExpression('/Efectivo sin el fondo\s+\$2\.50/', $texto);
+        $this->assertStringNotContainsString('RETIRAR DE CAJA', $texto);
     }
 
     public function test_el_mesero_ve_solo_las_impresiones_con_error_y_las_borra(): void

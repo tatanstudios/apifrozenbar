@@ -36,7 +36,7 @@
             {
               "titulo": "Un día normal, en orden",
               "pasos": [
-                "Abrir el turno en Caja con el fondo inicial (y revisar la lista «Por comprar» que dejó el turno anterior).",
+                "Abrir el turno en Caja con el fondo configurado (y revisar la lista «Por comprar» que dejó el turno anterior).",
                 "Registrar la producción del día (lo que se preparó) en Producción.",
                 "Vender: Mesas para el salón, Venta rápida para el mostrador.",
                 "Registrar compras y gastos conforme pasen.",
@@ -572,7 +572,7 @@
         {
           "id": "abrir-turno",
           "titulo": "Abrir turno",
-          "resumen": "Elegir la caja, contar el fondo inicial y quedar listo para vender.",
+          "resumen": "Elegir la caja, abrir con el fondo configurado y quedar listo para vender.",
           "permisos": [
             "caja.abrir"
           ],
@@ -586,7 +586,7 @@
               "pasos": [
                 "Si hay varias cajas, elige cuál usa este dispositivo (se recuerda).",
                 "Elige quién abre. Si no es el usuario de la sesión, esa persona escribe su PIN.",
-                "Escribe el fondo inicial o cuenta billetes y monedas con − y +.",
+                "Revisa que en la caja esté el fondo que muestra la pantalla: es siempre el de Datos del negocio y no se escribe.",
                 "Revisa la lista «Por comprar» que dejó el turno anterior (productos en su mínimo).",
                 "Toca «Abrir turno»."
               ]
@@ -666,7 +666,8 @@
                 "Toca «Cerrar turno». La tablet avisa si quedan pedidos de mostrador o mesas sin cobrar.",
                 "Elige quién cierra (con PIN si es otra persona).",
                 "Cuenta billetes y monedas con − y +.",
-                "Confirma: el sistema muestra si cuadra, sobra o falta.",
+                "Confirma: el sistema muestra si cuadra, sobra o falta, y cuánto retirar.",
+                "Saca de la caja el monto que dice «Retirar de caja»: queda solo el fondo para el siguiente turno.",
                 "Imprime el cierre: lleva totales por forma de pago, por empleado, la diferencia, el conteo y «POR COMPRAR»."
               ]
             },

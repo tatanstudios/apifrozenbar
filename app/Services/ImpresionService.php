@@ -797,7 +797,7 @@ class ImpresionService
                 ->columnas('Ventas realizadas', (string) $detalle['ventas_cantidad']);
         }
 
-        // «Nivelar fondo»: lo de antes de la primera venta ajusta el fondo; lo de después es venta que se retira
+        // Turnos viejos con «Nivelar fondo»: lo de antes de la primera venta ajusta el fondo; lo de después es venta que se retira
         $nivel = CajaService::fondoDelTurno($turno);
         $conSigno = fn (float $v) => ($v < 0 ? '-' : '') . $dinero(abs($v));
 
@@ -824,9 +824,12 @@ class ImpresionService
         }
 
         if ($ver['por_metodo']) {
-            $doc->separador()->negrita()->linea('Por forma de pago')->normal();
+            $doc->separador()->negrita()->linea('Ventas por forma de pago')->normal();
             foreach ($resumen['por_metodo'] as $m) {
-                $doc->columnas($m['nombre'], $dinero($m['neto']));
+                // Sin ventas con ese método no se lista (el efectivo siempre sale)
+                if ($m['ventas'] != 0 || $m['afecta_efectivo']) {
+                    $doc->columnas($m['nombre'], $conSigno($m['ventas']));
+                }
             }
         }
 
@@ -885,9 +888,16 @@ class ImpresionService
                     ->columnas($diferencia < 0 ? 'FALTANTE' : ($diferencia > 0 ? 'SOBRANTE' : 'DIFERENCIA'), $dinero(abs($diferencia)));
             }
             $doc->normal();
+            // Cuánto se saca de la caja para dejar solo el fondo (los cierres viejos no retiraban)
+            $retiro = $resumen['retiro'];
+            if ($retiro) {
+                $doc->separador()->negrita()->columnas('RETIRAR DE CAJA', $dinero($retiro['retirar']))->normal();
+                if ($retiro['faltante'] > 0) {
+                    $doc->columnas('Falta para el fondo', $dinero($retiro['faltante']));
+                }
+            }
             if ($turno->efectivo_contado !== null) {
-                // El efectivo no se retira: lo contado es el fondo del siguiente turno
-                $doc->columnas('Queda para el sig. turno', $dinero($turno->efectivo_contado));
+                $doc->columnas('Queda para el sig. turno', $dinero($retiro['queda'] ?? $turno->efectivo_contado));
             }
 
             // La venta aparte del fondo con que arrancó el turno (ya nivelado)
@@ -896,8 +906,8 @@ class ImpresionService
             $doc->separador()
                 ->columnas('Fondo del turno', $dinero($nivel['fondo_turno']))
                 ->negrita()->columnas('VENTA DEL TURNO', $dinero(round($resumen['totales']['ventas'] - $resumen['totales']['devoluciones'], 2)))->normal();
-            if ($efectivo !== null) {
-                // Lo que hay (o se retiró con «Nivelar fondo») por encima del fondo del turno
+            if ($efectivo !== null && !$retiro) {
+                // Con el retiro del cierre ya se ve arriba. Lo que hay (o se retiró con «Nivelar fondo») por encima del fondo del turno
                 $doc->columnas('Efectivo sin el fondo', $conSigno(round((float) $efectivo - $nivel['fondo_turno'] + $nivel['nivelacion_retiro'], 2)));
             }
         }

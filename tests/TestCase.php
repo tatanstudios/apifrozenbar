@@ -85,6 +85,12 @@ abstract class TestCase extends BaseTestCase
         return $usuario;
     }
 
+    /** Fondo de Datos del negocio: con él abre todo turno. */
+    protected function fondoDeCaja(float $fondo): void
+    {
+        \App\Models\ConfiguracionNegocio::actual()->update(['fondo_caja' => $fondo]);
+    }
+
     /**
      * Autentica las peticiones siguientes con un usuario del rol indicado.
      */

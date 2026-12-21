@@ -39,7 +39,7 @@ class CierreTurnoMail extends Mailable
 
     private static function resaltar(string $linea): bool
     {
-        foreach (['Queda para el sig. turno', 'VENTA DEL TURNO', 'Fondo del turno'] as $inicio) {
+        foreach (['RETIRAR DE CAJA', 'Queda para el sig. turno', 'VENTA DEL TURNO', 'Fondo del turno'] as $inicio) {
             if (str_starts_with($linea, $inicio)) {
                 return true;
             }

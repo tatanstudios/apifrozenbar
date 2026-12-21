@@ -21,11 +21,13 @@ class MonitorCajasTest extends TestCase
         $this->actuarComo('admin');
 
         // Caja 2: turno cerrado con $30 contados (faltaron $5)
-        $t2 = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $otra->id, 'fondo_inicial' => 35])->json('turno.id');
+        $this->fondoDeCaja(35);
+        $t2 = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $otra->id])->json('turno.id');
         $this->postJson("/api/caja/turnos/{$t2}/cerrar", ['efectivo_contado' => 30])->assertOk();
 
         // Caja principal: abierta con fondo 50, ingreso 20 en efectivo y egreso 10, ingreso 15 con tarjeta
-        $t1 = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $principal->id, 'fondo_inicial' => 50])->json('turno.id');
+        $this->fondoDeCaja(50);
+        $t1 = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $principal->id])->json('turno.id');
         $this->postJson("/api/caja/turnos/{$t1}/movimientos", ['tipo' => 'ingreso', 'monto' => 20, 'concepto' => 'Cambio'])->assertCreated();
         $this->postJson("/api/caja/turnos/{$t1}/movimientos", ['tipo' => 'egreso', 'monto' => 10, 'concepto' => 'Hielo'])->assertCreated();
         $this->postJson("/api/caja/turnos/{$t1}/movimientos", ['tipo' => 'ingreso', 'monto' => 15, 'concepto' => 'Tarjeta', 'metodo_pago_id' => $tarjeta->id])->assertCreated();
@@ -54,7 +56,8 @@ class MonitorCajasTest extends TestCase
         $caja = Caja::first();
 
         $mesero = $this->actuarComo('mesero', ['nombre' => 'Ana']);
-        $turno = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $caja->id, 'fondo_inicial' => 50])->json('turno.id');
+        $this->fondoDeCaja(50);
+        $turno = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $caja->id])->json('turno.id');
 
         $this->actuarComo('admin', ['nombre' => 'Eduardo']);
         $this->postJson("/api/caja/turnos/{$turno}/movimientos", ['tipo' => 'ingreso', 'monto' => 20, 'concepto' => 'Cambio del banco'])->assertCreated();

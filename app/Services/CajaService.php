@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 
 class CajaService
 {
-    /** Concepto con el que empiezan los movimientos del botón «Nivelar fondo». */
+    /** Concepto de los movimientos del antiguo botón «Nivelar fondo» (los cierres viejos se reimprimen con ellos). */
     public const CONCEPTO_NIVELACION = 'Nivelación de fondo';
 
     /**
@@ -86,8 +86,8 @@ class CajaService
     }
 
     /**
-     * Efectivo que quedó en la gaveta al cerrar el último turno de la caja (lo contado).
-     * El dinero no se retira al cerrar: es el fondo con el que abre el siguiente turno.
+     * Efectivo que quedó en la gaveta al cerrar el último turno de la caja: lo contado menos
+     * lo que el cierre mandó retirar (los cierres viejos no retiraban nada).
      * null si la caja nunca tuvo un turno cerrado.
      */
     public static function efectivoQueQuedo(int $cajaId): ?float
@@ -95,7 +95,40 @@ class CajaService
         $anterior = TurnoCaja::where('caja_id', $cajaId)->where('estado', 'cerrado')
             ->latest('cerrado_at')->latest('id')->first();
 
-        return $anterior && $anterior->efectivo_contado !== null ? round((float) $anterior->efectivo_contado, 2) : null;
+        if (!$anterior || $anterior->efectivo_contado === null) {
+            return null;
+        }
+
+        return self::retiroAlCerrar($anterior)['queda'] ?? round((float) $anterior->efectivo_contado, 2);
+    }
+
+    /** Fondo de Datos del negocio (fondo_caja, $90 por defecto): con él abre todo turno. */
+    public static function fondoConfigurado(): float
+    {
+        return round((float) ConfiguracionNegocio::actual()->fondo_caja, 2);
+    }
+
+    /**
+     * Cuánto se retira de la caja al cerrar para dejar solo el fondo. Se calcula sobre lo contado
+     * con el fondo que había en Ajustes al cerrar (guardado en la foto del turno).
+     * null si el turno sigue abierto o se cerró antes de que el cierre calculara el retiro.
+     *
+     * @return array{fondo: float, retirar: float, faltante: float, queda: float}|null
+     */
+    public static function retiroAlCerrar(TurnoCaja $turno): ?array
+    {
+        if ($turno->estaAbierto() || $turno->efectivo_contado === null || !isset($turno->resumen['fondo_caja'])) {
+            return null;
+        }
+        $fondo = round((float) $turno->resumen['fondo_caja'], 2);
+        $contado = round((float) $turno->efectivo_contado, 2);
+
+        return [
+            'fondo'    => $fondo,
+            'retirar'  => round(max($contado - $fondo, 0), 2),
+            'faltante' => round(max($fondo - $contado, 0), 2),
+            'queda'    => min($contado, $fondo),
+        ];
     }
 
     /**
@@ -200,61 +233,6 @@ class CajaService
                 'documento_id'   => $documentoId,
                 'usuario_id'     => $usuarioId,
             ]);
-        });
-    }
-
-    /**
-     * Nivelar el fondo: cuánto efectivo hay que sacar (si sobra) o meter (si falta) para que la gaveta quede con el fondo
-     * de Datos del negocio (fondo_caja, $90 por defecto). Si hay menos, no se saca nada.
-     */
-    public static function nivelacion(TurnoCaja $turno): array
-    {
-        $fondo = round((float) ConfiguracionNegocio::actual()->fondo_caja, 2);
-        $efectivo = round(self::resumen($turno)['efectivo_esperado'], 2);
-
-        return [
-            'fondo'    => $fondo,
-            'efectivo' => $efectivo,
-            'sacar'    => round(max($efectivo - $fondo, 0), 2),
-            'meter'    => round(max($fondo - $efectivo, 0), 2),
-        ];
-    }
-
-    /**
-     * Deja la caja con el fondo: lo que sobra sale como egreso y lo que falta entra como ingreso,
-     * ambos «Nivelación de fondo». Devuelve lo calculado y el movimiento (null si ya estaba exacto).
-     */
-    public static function nivelarFondo(TurnoCaja $turno, int $usuarioId, ?string $uuid = null): array
-    {
-        return DB::transaction(function () use ($turno, $usuarioId, $uuid) {
-            if ($uuid && ($existente = MovimientoCaja::where('uuid', $uuid)->first())) {
-                return ['fondo' => round((float) ConfiguracionNegocio::actual()->fondo_caja, 2),
-                    'efectivo' => null,
-                    'sacar'    => $existente->tipo === 'egreso' ? (float) $existente->monto : 0.0,
-                    'meter'    => $existente->tipo === 'ingreso' ? (float) $existente->monto : 0.0,
-                    'movimiento' => $existente];
-            }
-
-            // Bloquear el turno: que nadie venda o saque mientras se calcula
-            $turno = TurnoCaja::whereKey($turno->id)->lockForUpdate()->first();
-            if (!$turno->estaAbierto()) {
-                throw new NegocioException('El turno de caja está cerrado');
-            }
-
-            $n = self::nivelacion($turno);
-            $monto = $n['sacar'] > 0 ? $n['sacar'] : $n['meter'];
-            $movimiento = $monto > 0
-                ? self::registrarMovimiento(
-                    turno:     $turno,
-                    tipo:      $n['sacar'] > 0 ? 'egreso' : 'ingreso',
-                    monto:     $monto,
-                    concepto:  self::CONCEPTO_NIVELACION . ' a $' . number_format($n['fondo'], 2),
-                    usuarioId: $usuarioId,
-                    uuid:      $uuid,
-                )
-                : null;
-
-            return $n + ['movimiento' => $movimiento];
         });
     }
 
@@ -435,6 +413,7 @@ class CajaService
                     'ventas_por_usuario' => $resumen['ventas_por_usuario'],
                     'consumo'            => $resumen['consumo'],
                     'por_comprar'        => $resumen['por_comprar'],
+                    'fondo_caja'         => self::fondoConfigurado(),
                 ],
                 'observaciones_cierre' => $observaciones,
             ]);
@@ -474,6 +453,14 @@ class CajaService
         });
     }
 
+    /** Cuántas ventas hay en esos movimientos: una venta pagada con dos métodos son dos movimientos, pero una venta. */
+    public static function contarVentas(\Illuminate\Support\Collection $movimientos): int
+    {
+        return $movimientos->where('tipo', 'venta')
+            ->unique(fn ($m) => $m->documento_id ? "venta-{$m->documento_id}" : "mov-{$m->id}")
+            ->count();
+    }
+
     /**
      * Totales del turno calculados desde sus movimientos vigentes (no anulados).
      */
@@ -508,6 +495,9 @@ class CajaService
                 'entradas'        => round($entradas, 2),
                 'salidas'         => round($salidas, 2),
                 'neto'            => round($entradas - $salidas, 2),
+                // Solo lo vendido con este método (menos devoluciones): sin gastos, ingresos ni egresos
+                'ventas'          => round((float) $delMetodo->where('tipo', 'venta')->sum('monto')
+                    - (float) $delMetodo->where('tipo', 'devolucion')->sum('monto'), 2),
             ];
         })->values();
 
@@ -519,7 +509,7 @@ class CajaService
             ->map(fn ($grupo) => [
                 'usuario_id' => $grupo->first()->usuario_id,
                 'usuario'    => $grupo->first()->usuario?->nombre,
-                'cantidad'   => $grupo->count(),
+                'cantidad'   => self::contarVentas($grupo),
                 'total'      => round((float) $grupo->sum('monto'), 2),
             ])
             ->sortByDesc('total')
@@ -532,6 +522,8 @@ class CajaService
             // Fondo con el que arrancó a vender (fondo inicial ± «Nivelar fondo» antes de la primera venta)
             'fondo_turno'        => $fondo['fondo_turno'],
             'nivelacion'         => collect($fondo)->except(['ids_apertura', 'ids'])->all(),
+            // Al cerrar: cuánto se retira para dejar el fondo (null con el turno abierto)
+            'retiro'             => self::retiroAlCerrar($turno),
             'consumo'            => self::consumoDelTurno($turno),
             // Un turno cerrado conserva la lista de compras que dejó; uno abierto la calcula en vivo
             'por_comprar'        => !$turno->estaAbierto() && isset($turno->resumen['por_comprar'])
@@ -539,6 +531,8 @@ class CajaService
                 : InventarioService::productosEnAlerta(),
             // Datos del negocio: si el ticket de cierre imprime «POR COMPRAR» (la pantalla la muestra siempre)
             'ticket_por_comprar' => (bool) ConfiguracionNegocio::actual()->ticket_por_comprar,
+            // Ticket de cierre → «Ventas por empleado» (la impresión del navegador también lo respeta)
+            'ticket_ventas_por_usuario' => ConfiguracionNegocio::actual()->seccionesCierre()['ventas_por_usuario'],
             'efectivo_esperado'  => round($efectivoEsperado, 2),
             'por_tipo'           => $porTipo,
             'por_metodo'         => $porMetodo->all(),

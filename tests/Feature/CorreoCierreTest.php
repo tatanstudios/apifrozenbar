@@ -24,7 +24,8 @@ class CorreoCierreTest extends TestCase
 
     private function abrirYCerrar(float $fondo = 50, float $contado = 50): TurnoCaja
     {
-        $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id, 'fondo_inicial' => $fondo])->assertCreated();
+        $this->fondoDeCaja($fondo);
+        $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id])->assertCreated();
         $turno = TurnoCaja::where('caja_id', $this->caja->id)->latest('id')->first();
         $this->postJson("/api/caja/turnos/{$turno->id}/cerrar", ['efectivo_contado' => $contado])->assertOk();
 
