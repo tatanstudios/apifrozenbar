@@ -453,6 +453,29 @@ class CajaService
         });
     }
 
+    /**
+     * Lo vendido por forma de pago (menos devoluciones) de varios turnos en una sola consulta, para
+     * el historial. Mismas cifras que «Ventas por forma de pago» del ticket; solo métodos con ventas.
+     *
+     * @return array<int, array<int, array{metodo_pago_id: int, nombre: string, ventas: float}>> por id de turno
+     */
+    public static function ventasPorMetodo(array $turnoIds): array
+    {
+        return DB::table('movimientos_caja as m')
+            ->join('metodos_pago as mp', 'mp.id', '=', 'm.metodo_pago_id')
+            ->whereIn('m.turno_id', $turnoIds)
+            ->where('m.anulado', false)
+            ->whereIn('m.tipo', ['venta', 'devolucion'])
+            ->groupBy('m.turno_id', 'mp.id', 'mp.nombre', 'mp.orden')
+            ->orderBy('mp.orden')->orderBy('mp.id')
+            ->get(['m.turno_id', 'mp.id', 'mp.nombre', DB::raw("SUM(CASE WHEN m.tipo = 'venta' THEN m.monto ELSE -m.monto END) as ventas")])
+            ->map(fn ($f) => ['turno_id' => (int) $f->turno_id, 'metodo_pago_id' => (int) $f->id, 'nombre' => $f->nombre, 'ventas' => round((float) $f->ventas, 2)])
+            ->filter(fn ($f) => $f['ventas'] != 0)
+            ->groupBy('turno_id')
+            ->map(fn ($g) => $g->map(fn ($f) => collect($f)->except('turno_id')->all())->values()->all())
+            ->all();
+    }
+
     /** Cuántas ventas hay en esos movimientos: una venta pagada con dos métodos son dos movimientos, pero una venta. */
     public static function contarVentas(\Illuminate\Support\Collection $movimientos): int
     {

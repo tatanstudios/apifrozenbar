@@ -383,6 +383,29 @@ class CajaTest extends TestCase
         $this->postJson("/api/caja/turnos/{$turno->id}/reabrir", ['motivo' => 'x'])->assertStatus(422);
     }
 
+    public function test_historial_trae_lo_vendido_por_forma_de_pago_de_cada_turno(): void
+    {
+        $u = $this->actuarComo('mesero');
+        $this->abrir(50)->assertCreated();
+        $primero = $this->turno();
+        CajaService::registrarMovimiento($primero, 'venta', 20, 'V1', $u->id);
+        CajaService::registrarMovimiento($primero, 'venta', 15, 'V2', $u->id, $this->metodo('Tarjeta')->id);
+        CajaService::registrarMovimiento($primero, 'venta', 10, 'V3', $u->id, $this->metodo('Transferencia')->id, 'T-1');
+        CajaService::registrarMovimiento($primero, 'devolucion', 5, 'D1', $u->id);
+        CajaService::registrarMovimiento($primero, 'egreso', 8, 'Hielo', $u->id); // no es venta
+        CajaService::registrarMovimiento($primero, 'venta', 99, 'V4', $u->id)->update(['anulado' => true]);
+        $this->cerrarTurno($primero->id, ['efectivo_contado' => 57])->assertOk();
+
+        $this->abrir(50)->assertCreated();
+        $segundo = $this->turno();
+        $this->cerrarTurno($segundo->id, ['efectivo_contado' => 50])->assertOk();
+
+        $turnos = collect($this->getJson('/api/caja/turnos')->assertOk()->json('turnos'))->keyBy('id');
+        $this->assertEquals(['Efectivo' => 15, 'Tarjeta' => 15, 'Transferencia' => 10],
+            array_column($turnos[$primero->id]['ventas_por_metodo'], 'ventas', 'nombre'));
+        $this->assertSame([], $turnos[$segundo->id]['ventas_por_metodo']);
+    }
+
     public function test_historial_con_totales_y_permisos(): void
     {
         $this->actuarComo('cajero');

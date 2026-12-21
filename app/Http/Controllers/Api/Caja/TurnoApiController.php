@@ -598,12 +598,13 @@ class TurnoApiController extends Controller
             ')->first();
 
         $turnos = $consulta->orderByDesc('abierto_at')->paginate($request->integer('per_page', 25));
+        $porMetodo = CajaService::ventasPorMetodo(collect($turnos->items())->pluck('id')->all());
 
         return response()->json([
             'success'       => 1,
             'desde'         => $desde->toDateString(),
             'hasta'         => $hasta->toDateString(),
-            'turnos'        => collect($turnos->items())->map(fn ($t) => $this->formatoTurno($t)),
+            'turnos'        => collect($turnos->items())->map(fn ($t) => $this->formatoTurno($t) + ['ventas_por_metodo' => $porMetodo[$t->id] ?? []]),
             'totales'       => [
                 'turnos'    => (int) $totales->turnos,
                 'ventas'    => round((float) $totales->ventas, 2),
