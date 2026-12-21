@@ -33,7 +33,17 @@ class CierreTurnoMail extends Mailable
     public static function ticketHtml(string $ticket): string
     {
         return collect(explode("\n", $ticket))
-            ->map(fn (string $l) => str_starts_with(ltrim($l), 'Queda para el sig. turno') ? '<strong>' . e($l) . '</strong>' : e($l))
+            ->map(fn (string $l) => self::resaltar(ltrim($l)) ? '<strong>' . e($l) . '</strong>' : e($l))
             ->implode("\n");
+    }
+
+    private static function resaltar(string $linea): bool
+    {
+        foreach (['Queda para el sig. turno', 'VENTA DEL TURNO', 'Fondo del turno'] as $inicio) {
+            if (str_starts_with($linea, $inicio)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

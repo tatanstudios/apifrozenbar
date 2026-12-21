@@ -17,6 +17,9 @@ use Illuminate\Support\Str;
 
 class CajaService
 {
+    /** Concepto con el que empiezan los movimientos del botón «Nivelar fondo». */
+    public const CONCEPTO_NIVELACION = 'Nivelación de fondo';
+
     /**
      * El dinero que entra o sale de la caja va al turno de quien tiene la sesión.
      * Si la caja tiene abierto el turno de otro (se fue sin cerrarlo), primero hay
@@ -245,7 +248,7 @@ class CajaService
                     turno:     $turno,
                     tipo:      $n['sacar'] > 0 ? 'egreso' : 'ingreso',
                     monto:     $monto,
-                    concepto:  'Nivelación de fondo a $' . number_format($n['fondo'], 2),
+                    concepto:  self::CONCEPTO_NIVELACION . ' a $' . number_format($n['fondo'], 2),
                     usuarioId: $usuarioId,
                     uuid:      $uuid,
                 )
@@ -253,6 +256,34 @@ class CajaService
 
             return $n + ['movimiento' => $movimiento];
         });
+    }
+
+    /**
+     * Separa la nivelación del fondo de la venta. Lo que se nivela antes de la primera venta
+     * ajusta el fondo con el que arranca el turno («Fondo del turno»); lo que se nivela después
+     * es dinero de la venta que se retira de la gaveta («nivelacion_retiro», positivo = se sacó).
+     *
+     * @return array{nivelacion_apertura: float, fondo_turno: float, nivelacion_retiro: float, ids_apertura: int[], ids: int[]}
+     */
+    public static function fondoDelTurno(TurnoCaja $turno, ?\Illuminate\Support\Collection $movimientos = null): array
+    {
+        $movimientos ??= MovimientoCaja::where('turno_id', $turno->id)->where('anulado', false)->get();
+
+        $primeraVenta = $movimientos->where('tipo', 'venta')->min('id');
+        $nivelaciones = $movimientos->filter(fn ($m) => !$m->anulado
+            && in_array($m->tipo, ['ingreso', 'egreso'], true)
+            && str_starts_with((string) $m->concepto, self::CONCEPTO_NIVELACION));
+        $apertura = $nivelaciones->filter(fn ($m) => $primeraVenta === null || $m->id < $primeraVenta);
+        $despues  = $nivelaciones->diffKeys($apertura);
+        $neto = fn ($lista) => round((float) $lista->sum(fn ($m) => $m->tipo === 'ingreso' ? (float) $m->monto : -(float) $m->monto), 2);
+
+        return [
+            'nivelacion_apertura' => $neto($apertura),
+            'fondo_turno'         => round((float) $turno->fondo_inicial + $neto($apertura), 2),
+            'nivelacion_retiro'   => round(-$neto($despues), 2),
+            'ids_apertura'        => $apertura->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+            'ids'                 => $nivelaciones->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+        ];
     }
 
     /**
@@ -494,8 +525,13 @@ class CajaService
             ->sortByDesc('total')
             ->values();
 
+        $fondo = self::fondoDelTurno($turno, $movimientos);
+
         return [
             'fondo_inicial'      => (float) $turno->fondo_inicial,
+            // Fondo con el que arrancó a vender (fondo inicial ± «Nivelar fondo» antes de la primera venta)
+            'fondo_turno'        => $fondo['fondo_turno'],
+            'nivelacion'         => collect($fondo)->except(['ids_apertura', 'ids'])->all(),
             'consumo'            => self::consumoDelTurno($turno),
             // Un turno cerrado conserva la lista de compras que dejó; uno abierto la calcula en vivo
             'por_comprar'        => !$turno->estaAbierto() && isset($turno->resumen['por_comprar'])
@@ -593,10 +629,13 @@ class CajaService
             ->values()
             ->all();
 
+        // La nivelación de apertura no es gasto ni entrada del turno: va en «Fondo del turno»
+        $deApertura = self::fondoDelTurno($turno)['ids_apertura'];
         $movimientos = MovimientoCaja::with('metodoPago:id,nombre,afecta_efectivo')
             ->where('turno_id', $turno->id)
             ->where('anulado', false)
             ->where('tipo', '!=', 'venta')
+            ->whereNotIn('id', $deApertura)
             ->orderBy('created_at')->orderBy('id')
             ->get()
             ->map(fn (MovimientoCaja $m) => [

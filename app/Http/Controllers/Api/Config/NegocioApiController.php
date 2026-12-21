@@ -57,6 +57,27 @@ class NegocioApiController extends Controller
         ]);
     }
 
+    // PUT /configuracion/imprimir-cierre (caja.cerrar): enciende o apaga la impresión del ticket al cerrar el turno
+    public function actualizarImprimirCierre(Request $request)
+    {
+        $validator = validator($request->all(), ['activo' => 'required|boolean']);
+        if ($validator->fails()) {
+            return response()->json(['success' => 0, 'message' => $validator->errors()->first()], 422);
+        }
+
+        $config = ConfiguracionNegocio::actual();
+        $antes = ['imprimir_cierre_activo' => (bool) $config->imprimir_cierre_activo];
+        $config->update(['imprimir_cierre_activo' => $request->boolean('activo')]);
+
+        AuditoriaService::registrar('configuracion', 'imprimir_cierre', $config, $antes, ['imprimir_cierre_activo' => (bool) $config->imprimir_cierre_activo]);
+
+        return response()->json([
+            'success' => 1,
+            'message' => $config->imprimir_cierre_activo ? 'El cierre se imprimirá al cerrar el turno' : 'El cierre ya no se imprimirá al cerrar el turno',
+            'activo'  => (bool) $config->imprimir_cierre_activo,
+        ]);
+    }
+
     // GET /configuracion/correo-cierre (caja.correo_cierre): a qué correos va el cierre, qué lleva y si está encendido
     public function correoCierre()
     {

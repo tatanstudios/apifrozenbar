@@ -6,6 +6,7 @@ use App\Exceptions\NegocioException;
 use App\Models\Caja;
 use App\Models\ConfiguracionNegocio;
 use App\Models\Impresora;
+use App\Models\MovimientoCaja;
 use App\Models\Pedido;
 use App\Models\Producto;
 use App\Models\TrabajoImpresion;
@@ -796,15 +797,30 @@ class ImpresionService
                 ->columnas('Ventas realizadas', (string) $detalle['ventas_cantidad']);
         }
 
+        // «Nivelar fondo»: lo de antes de la primera venta ajusta el fondo; lo de después es venta que se retira
+        $nivel = CajaService::fondoDelTurno($turno);
+        $conSigno = fn (float $v) => ($v < 0 ? '-' : '') . $dinero(abs($v));
+
         if ($ver['movimientos']) {
-            $doc->separador()
-                ->columnas('Fondo inicial', $dinero($resumen['fondo_inicial']))
-                ->columnas('Ventas', $dinero($resumen['totales']['ventas']));
+            $doc->separador()->columnas('Fondo inicial', $dinero($resumen['fondo_inicial']));
+            if ($nivel['nivelacion_apertura'] != 0) {
+                $doc->columnas('Nivelación de fondo', $conSigno($nivel['nivelacion_apertura']))
+                    ->negrita()->columnas('Fondo del turno', $dinero($nivel['fondo_turno']))->normal();
+            }
+            $doc->columnas('Ventas', $dinero($resumen['totales']['ventas']));
             if ($resumen['totales']['devoluciones'] > 0) {
                 $doc->columnas('Devoluciones', '-' . $dinero($resumen['totales']['devoluciones']));
             }
-            $doc->columnas('Ingresos', $dinero($resumen['totales']['ingresos']))
-                ->columnas('Egresos', '-' . $dinero($resumen['totales']['egresos']));
+            // Ingresos y egresos sin la nivelación (va aparte)
+            $nivelIngresos = $nivelEgresos = 0.0;
+            foreach (MovimientoCaja::whereIn('id', $nivel['ids'])->get(['tipo', 'monto']) as $m) {
+                $m->tipo === 'ingreso' ? $nivelIngresos += (float) $m->monto : $nivelEgresos += (float) $m->monto;
+            }
+            $doc->columnas('Ingresos', $dinero(round($resumen['totales']['ingresos'] - $nivelIngresos, 2)))
+                ->columnas('Egresos', '-' . $dinero(round($resumen['totales']['egresos'] - $nivelEgresos, 2)));
+            if ($nivel['nivelacion_retiro'] != 0) {
+                $doc->columnas($nivel['nivelacion_retiro'] > 0 ? 'Retiro (nivelación)' : 'Entrada (nivelación)', $conSigno(-$nivel['nivelacion_retiro']));
+            }
         }
 
         if ($ver['por_metodo']) {
@@ -872,6 +888,17 @@ class ImpresionService
             if ($turno->efectivo_contado !== null) {
                 // El efectivo no se retira: lo contado es el fondo del siguiente turno
                 $doc->columnas('Queda para el sig. turno', $dinero($turno->efectivo_contado));
+            }
+
+            // La venta aparte del fondo con que arrancó el turno (ya nivelado)
+            $oculto = $turno->estaAbierto() && CajaService::ocultarEsperado();
+            $efectivo = $turno->efectivo_contado ?? ($oculto ? null : $resumen['efectivo_esperado']);
+            $doc->separador()
+                ->columnas('Fondo del turno', $dinero($nivel['fondo_turno']))
+                ->negrita()->columnas('VENTA DEL TURNO', $dinero(round($resumen['totales']['ventas'] - $resumen['totales']['devoluciones'], 2)))->normal();
+            if ($efectivo !== null) {
+                // Lo que hay (o se retiró con «Nivelar fondo») por encima del fondo del turno
+                $doc->columnas('Efectivo sin el fondo', $conSigno(round((float) $efectivo - $nivel['fondo_turno'] + $nivel['nivelacion_retiro'], 2)));
             }
         }
 

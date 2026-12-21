@@ -28,6 +28,7 @@ class ConfiguracionNegocio extends Model
         'fondo_caja',
         'ticket_por_comprar',
         'ticket_cierre',
+        'imprimir_cierre_activo',
         'correo_cierre_activo',
         'correo_cierre_destinos',
         'correo_cierre_secciones',
@@ -49,7 +50,7 @@ class ConfiguracionNegocio extends Model
         'gastos'             => 'Gastos y salidas (cada uno con su concepto)',
         'entradas'           => 'Otras entradas (ingresos, abonos, anticipos)',
         'productos'          => 'Productos vendidos',
-        'efectivo'           => 'Debe haber en caja, contado y diferencia',
+        'efectivo'           => 'Debe haber en caja, contado, diferencia y la venta aparte del fondo',
         'conteo'             => 'Conteo de billetes y monedas',
         'observaciones'      => 'Observaciones del cierre',
         'firmas'             => 'Líneas de firma (cajero y supervisor)',
@@ -92,6 +93,7 @@ class ConfiguracionNegocio extends Model
 
     protected $casts = [
         'ticket_cierre'                  => 'array',
+        'imprimir_cierre_activo'         => 'boolean',
         'correo_cierre_activo'           => 'boolean',
         'correo_cierre_destinos'         => 'array',
         'correo_cierre_secciones'        => 'array',

@@ -182,6 +182,8 @@ class TurnoApiController extends Controller
             'turno_ajeno' => $ajeno,
             // Datos del negocio → «Avisar si no alcanza el cambio» (lo usa la ventana de cobro)
             'aviso_cambio' => (bool) ConfiguracionNegocio::actual()->aviso_cambio,
+            // Interruptor de Caja y turno: imprimir el ticket al cerrar
+            'imprimir_cierre' => (bool) ConfiguracionNegocio::actual()->imprimir_cierre_activo,
         ] + ($turno ? $this->detalle($turno, $this->ocultarEsperado($request)) : ['turno' => null] + $this->alAbrir($caja)));
     }
 
@@ -390,6 +392,7 @@ class TurnoApiController extends Controller
             'success' => 1,
             'message' => $porCorreo ? 'Turno cerrado. El cierre se está enviando por correo' : 'Turno cerrado',
             'correo_enviado' => $porCorreo,
+            'imprimir_cierre' => (bool) ConfiguracionNegocio::actual()->imprimir_cierre_activo,
         ] + $this->detalle($turno));
     }
 
@@ -461,8 +464,10 @@ class TurnoApiController extends Controller
     {
         $usuario = $request->user();
 
-        // Sin permiso de historial, solo los turnos que el usuario abrió o cerró, o el abierto que comparte
+        // Sin permiso de historial: los turnos cerrados (quien cierra turnos los reimprime), los que
+        // abrió o cerró, o el abierto que comparte
         if (!$usuario->can('caja.historial')
+            && !(!$turno->estaAbierto() && $usuario->can('caja.cerrar'))
             && $turno->usuario_apertura_id !== $usuario->id
             && $turno->usuario_cierre_id !== $usuario->id
             && !($turno->estaAbierto() && CajaService::puedeOperarEn($turno, $usuario))) {
@@ -601,8 +606,12 @@ class TurnoApiController extends Controller
         $hasta = $request->filled('hasta') ? Carbon::parse($request->hasta)->endOfDay() : now()->endOfDay();
         $desde = $request->filled('desde') ? Carbon::parse($request->desde)->startOfDay() : $hasta->copy()->subDays(29)->startOfDay();
 
+        // Sin «caja.historial» (mesero): solo turnos cerrados, para ver y reimprimir el cierre
+        $soloCerrados = !$request->user()->can('caja.historial');
+
         $consulta = TurnoCaja::with(['caja:id,nombre', 'usuarioApertura:id,nombre', 'usuarioCierre:id,nombre'])
             ->whereBetween('abierto_at', [$desde, $hasta])
+            ->when($soloCerrados, fn ($q) => $q->where('estado', 'cerrado'))
             ->when($request->filled('caja_id'), fn ($q) => $q->where('caja_id', $request->caja_id))
             ->when($request->filled('usuario_id'), fn ($q) => $q->where(fn ($w) => $w
                 ->where('usuario_apertura_id', $request->usuario_id)

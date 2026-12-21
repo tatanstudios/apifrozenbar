@@ -77,6 +77,9 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
         Route::post('/configuracion/correo-cierre/prueba', [NegocioApiController::class, 'probarCorreoCierre']);
     });
 
+    // Interruptor de Caja y turno: imprimir o no el ticket al cerrar el turno (quien cierra turnos)
+    Route::put('/configuracion/imprimir-cierre', [NegocioApiController::class, 'actualizarImprimirCierre'])->middleware('permission:caja.cerrar');
+
     // Qué imprime el ticket de cierre de turno: quien gestiona la configuración (el administrador)
     Route::middleware('permission:configuracion.gestionar')->group(function () {
         Route::get('/configuracion/ticket-cierre', [NegocioApiController::class, 'ticketCierre']);
@@ -231,7 +234,8 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::post('/caja/turnos/{turno}/nivelar', [TurnoApiController::class, 'nivelar'])->middleware('permission:caja.movimientos|caja.cerrar');
     Route::post('/caja/turnos/{turno}/cerrar', [TurnoApiController::class, 'cerrar'])->middleware('permission:caja.cerrar');
     Route::post('/caja/turnos/{turno}/reabrir', [TurnoApiController::class, 'reabrir'])->middleware('permission:caja.reabrir');
-    Route::get('/caja/turnos', [TurnoApiController::class, 'historial'])->middleware('permission:caja.historial');
+    // Historial de cierres: quien supervisa ve todos; quien cierra turnos (mesero) ve los cerrados para reimprimirlos
+    Route::get('/caja/turnos', [TurnoApiController::class, 'historial'])->middleware('permission:caja.historial|caja.cerrar');
     // Monitor de cajas: cómo va el dinero de todas las cajas en vivo (quien supervisa cierres)
     Route::get('/caja/monitor', [TurnoApiController::class, 'monitor'])->middleware('permission:caja.historial');
     // El detalle valida en el controlador: historial, o el turno es del usuario

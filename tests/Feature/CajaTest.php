@@ -178,6 +178,21 @@ class CajaTest extends TestCase
         $this->assertSame('Nivelación de fondo a $90.00', $egreso->concepto);
     }
 
+    public function test_interruptor_para_imprimir_el_cierre_al_cerrar(): void
+    {
+        $this->actuarComo('cajero');
+        $this->abrir(50)->assertCreated();
+        $this->getJson("/api/caja/turno-actual?caja_id={$this->caja->id}")->assertJsonPath('imprimir_cierre', true);
+
+        $this->putJson('/api/configuracion/imprimir-cierre', ['activo' => false])->assertOk()->assertJsonPath('activo', false);
+        $this->getJson("/api/caja/turno-actual?caja_id={$this->caja->id}")->assertJsonPath('imprimir_cierre', false);
+        $this->cerrarTurno($this->turno()->id, ['efectivo_contado' => 50])->assertOk()->assertJsonPath('imprimir_cierre', false);
+
+        $this->putJson('/api/configuracion/imprimir-cierre', [])->assertStatus(422);
+        $this->actuarComo('editor');
+        $this->putJson('/api/configuracion/imprimir-cierre', ['activo' => true])->assertForbidden();
+    }
+
     public function test_nivelar_con_menos_del_fondo_mete_lo_que_falta(): void
     {
         $this->actuarComo('cajero');
@@ -428,17 +443,27 @@ class CajaTest extends TestCase
         $propio = $this->turno();
         $this->cerrarTurno($propio->id, ['efectivo_contado' => 8])->assertOk();
 
-        // El cajero no ve el historial, pero sí el reporte de su propio turno
-        $this->getJson('/api/caja/turnos')->assertStatus(403);
+        // Quien cierra turnos (cajero, mesero) ve el historial de los cerrados, también los de otros, para reimprimirlos
+        $this->getJson('/api/caja/turnos')->assertOk()->assertJsonPath('total', 1);
+        $this->actuarComo('cajero');
         $this->getJson("/api/caja/turnos/{$propio->id}")->assertOk();
 
+        // Un turno abierto de otro no aparece ni se abre
+        $this->abrir(5)->assertCreated();
+        $abierto = $this->turno();
         $this->actuarComo('cajero');
-        $this->getJson("/api/caja/turnos/{$propio->id}")->assertStatus(403);
+        $this->getJson('/api/caja/turnos')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('turnos.0.id', $propio->id);
+        $this->getJson("/api/caja/turnos/{$abierto->id}")->assertStatus(403);
+        $this->postJson("/api/impresion/turnos/{$propio->id}")->assertStatus(422); // sin impresora, pero con permiso
+
+        // Sin permisos de caja no hay historial
+        $this->actuarComo('editor');
+        $this->getJson('/api/caja/turnos')->assertStatus(403);
 
         $this->actuarComo('admin');
         $this->getJson('/api/caja/turnos')
             ->assertOk()
-            ->assertJsonPath('total', 1)
+            ->assertJsonPath('total', 2)
             ->assertJsonPath('totales.faltantes', -2);
     }
 
