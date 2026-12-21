@@ -178,18 +178,34 @@ class CajaTest extends TestCase
         $this->assertSame('Nivelación de fondo a $90.00', $egreso->concepto);
     }
 
-    public function test_nivelar_con_menos_del_fondo_no_saca_nada(): void
+    public function test_nivelar_con_menos_del_fondo_mete_lo_que_falta(): void
     {
         $this->actuarComo('cajero');
-        $this->abrir(60)->assertCreated();
+        $this->abrir(40)->assertCreated();
         $turno = $this->turno();
 
-        $this->getJson("/api/caja/turnos/{$turno->id}/nivelar")->assertJson(['sacar' => 0]);
-        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar")->assertOk()
-            ->assertJsonPath('movimiento', null);
+        $this->getJson("/api/caja/turnos/{$turno->id}/nivelar")->assertJson(['sacar' => 0, 'meter' => 50]);
+        $uuid = (string) Str::uuid();
+        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar", ['uuid' => $uuid])->assertOk()
+            ->assertJsonPath('meter', 50)->assertJsonPath('message', 'Mete $50.00 a la caja');
+        // Reintentar con el mismo uuid no mete dos veces
+        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar", ['uuid' => $uuid])->assertOk()->assertJsonPath('meter', 50);
 
+        $this->assertEquals(90, $this->esperado());
+        $ingreso = MovimientoCaja::sole();
+        $this->assertSame('ingreso', $ingreso->tipo);
+        $this->assertSame('Nivelación de fondo a $90.00', $ingreso->concepto);
+    }
+
+    public function test_nivelar_con_el_fondo_exacto_no_registra_nada(): void
+    {
+        $this->actuarComo('cajero');
+        $this->abrir(90)->assertCreated();
+        $turno = $this->turno();
+
+        $this->postJson("/api/caja/turnos/{$turno->id}/nivelar")->assertOk()
+            ->assertJsonPath('movimiento', null)->assertJsonPath('message', 'La caja ya tiene el fondo exacto');
         $this->assertSame(0, MovimientoCaja::count());
-        $this->assertEquals(60, $this->esperado());
     }
 
     public function test_el_fondo_para_nivelar_se_cambia_en_datos_del_negocio(): void

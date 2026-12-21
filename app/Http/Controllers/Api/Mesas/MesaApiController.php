@@ -381,7 +381,7 @@ class MesaApiController extends Controller
         ]);
     }
 
-    // POST /mesas/comandas/{comanda}/anular {motivo, autorizacion?}: cancela toda la comanda
+    // POST /mesas/comandas/{comanda}/anular {motivo?}: cancela toda la comanda, sin PIN
     public function anularComanda(Request $request, Comanda $comanda)
     {
         [$datos, $error] = $this->validar($request, ['motivo' => 'nullable|string|max:300']); // opcional

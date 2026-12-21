@@ -619,10 +619,9 @@ class MesasTest extends TestCase
 
     // ── Quitar, cerrar y trasladar ────────────────────────────
 
-    public function test_quitar_producto_enviado_solo_lo_hace_el_administrador(): void
+    public function test_quitar_producto_enviado_no_pide_pin(): void
     {
-        $admin = $this->crearUsuario('admin', ['nombre' => 'Gerente']);
-        $this->actuarComo('cajero');
+        $this->actuarComo('mesero');
         $orden = $this->abrir($this->mesa1)['id'];
         $this->agregar($orden, [['producto_id' => $this->latteHelado->id, 'cantidad' => 1], ['producto_id' => $this->sandwich->id, 'cantidad' => 1]]);
         $latteHelado = OrdenItem::where('producto_id', $this->latteHelado->id)->value('id');
@@ -632,9 +631,8 @@ class MesasTest extends TestCase
 
         $this->postJson("/api/mesas/ordenes/{$orden}/enviar");
         $sandwich = OrdenItem::where('producto_id', $this->sandwich->id)->value('id');
-        $this->postJson("/api/mesas/items/{$sandwich}/quitar", ['motivo' => 'El cliente cambió de opinión'])->assertStatus(403);
-        Sanctum::actingAs($admin, ['*'], 'sanctum');
-        $this->postJson("/api/mesas/items/{$sandwich}/quitar", ['motivo' => 'El cliente cambió de opinión'])->assertOk();
+        // Enviado: se cancela sin PIN y sin motivo
+        $this->postJson("/api/mesas/items/{$sandwich}/quitar")->assertOk();
 
         $this->assertSame('cancelado', OrdenItem::find($sandwich)->estado);
         $this->assertSame('cancelada', Comanda::first()->estado);
@@ -884,11 +882,10 @@ class MesasTest extends TestCase
         $this->assertNotNull($mesero1->id);
     }
 
-    public function test_cancelar_parte_de_un_producto_enviado_con_el_pin_del_administrador(): void
+    public function test_cancelar_parte_de_un_producto_enviado_sin_pin(): void
     {
         $transporte = $this->impresoraFalsa();
-        $admin = $this->crearUsuario('admin', ['nombre' => 'Gerente', 'pin' => '4321', 'pin_actualizado_at' => now()]);
-        $this->actuarComo('cajero');
+        $this->actuarComo('mesero', ['nombre' => 'Ana']);
         $orden = $this->abrir($this->mesa1)['id'];
         $this->agregar($orden, [['producto_id' => $this->sandwich->id, 'cantidad' => 3]]);
         $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
@@ -896,11 +893,8 @@ class MesasTest extends TestCase
         $impresos = count($transporte->enviados);
 
         $datos = ['motivo' => 'Se fue uno', 'cantidad' => 1];
-        $this->postJson("/api/mesas/items/{$item}/quitar", $datos)->assertStatus(403)->assertJsonPath('invalido', false);
-        $this->postJson("/api/mesas/items/{$item}/quitar", [...$datos, 'autorizacion' => '0000'])
-            ->assertStatus(403)->assertJsonPath('invalido', true);
-        $this->postJson("/api/mesas/items/{$item}/quitar", [...$datos, 'cantidad' => 4, 'autorizacion' => '4321'])->assertStatus(422);
-        $this->postJson("/api/mesas/items/{$item}/quitar", [...$datos, 'autorizacion' => '4321'])
+        $this->postJson("/api/mesas/items/{$item}/quitar", [...$datos, 'cantidad' => 4])->assertStatus(422);
+        $this->postJson("/api/mesas/items/{$item}/quitar", $datos)
             ->assertOk()->assertJsonPath('impresion', null);
 
         // Siguen 2 en la mesa; el cancelado queda en su propia línea
@@ -910,7 +904,7 @@ class MesasTest extends TestCase
         $this->assertSame('enviado', OrdenItem::find($item)->estado);
         $this->assertSame('pendiente', Comanda::first()->estado);
         $this->assertDatabaseHas('auditorias', ['accion' => 'cancelar_item']);
-        $this->assertStringContainsString('Gerente', $this->auditoria()['autorizado_por']);
+        $this->assertStringContainsString('Ana', $this->auditoria()['autorizado_por']); // quien lo canceló
 
         // Cancelar no imprime ticket, y lo que ya se imprimió no se vuelve a imprimir
         $this->assertCount($impresos, $transporte->enviados);
@@ -918,10 +912,9 @@ class MesasTest extends TestCase
         $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
         $this->assertStringNotContainsString('Sándwich', end($transporte->enviados));
 
-        // También sirve la contraseña del administrador; cobrar solo lleva los 2 que quedan
-        $this->postJson("/api/mesas/items/{$item}/quitar", ['motivo' => 'Otro', 'cantidad' => 1, 'autorizacion' => 'secreto123'])->assertOk();
+        // Otro más, también sin PIN
+        $this->postJson("/api/mesas/items/{$item}/quitar", ['motivo' => 'Otro', 'cantidad' => 1])->assertOk();
         $this->assertEqualsWithDelta(1, (float) OrdenItem::find($item)->cantidad, 0.0001);
-        $this->assertNotNull($admin->id);
     }
 
     private function auditoria(): array
@@ -929,24 +922,23 @@ class MesasTest extends TestCase
         return \App\Models\Auditoria::where('accion', 'cancelar_item')->latest('id')->first()->datos_despues;
     }
 
-    public function test_anular_una_comanda_completa_pide_autorizacion(): void
+    public function test_anular_una_comanda_completa_no_pide_pin_y_el_motivo_es_opcional(): void
     {
         $transporte = $this->impresoraFalsa();
-        $this->crearUsuario('admin', ['nombre' => 'Gerente', 'pin' => '4321']);
-        $this->actuarComo('cajero');
+        $this->actuarComo('mesero');
         $orden = $this->abrir($this->mesa1)['id'];
         $this->agregar($orden, [['producto_id' => $this->sandwich->id, 'cantidad' => 2]]);
         $this->postJson("/api/mesas/ordenes/{$orden}/enviar")->assertOk();
         $comanda = Comanda::first();
         $impresos = count($transporte->enviados);
 
-        $this->postJson("/api/mesas/comandas/{$comanda->id}/anular", ['motivo' => 'Mesa equivocada'])->assertStatus(403);
-        $this->postJson("/api/mesas/comandas/{$comanda->id}/anular", ['motivo' => 'Mesa equivocada', 'autorizacion' => '4321'])->assertOk();
+        // Sin PIN y sin motivo
+        $this->postJson("/api/mesas/comandas/{$comanda->id}/anular")->assertOk();
 
         $this->assertSame('cancelada', $comanda->fresh()->estado);
         $this->assertSame(0, OrdenItem::where('estado', '!=', 'cancelado')->count());
         $this->assertCount($impresos, $transporte->enviados); // anular no imprime ticket
-        $this->postJson("/api/mesas/comandas/{$comanda->id}/anular", ['motivo' => 'Otra vez', 'autorizacion' => '4321'])->assertStatus(422);
+        $this->postJson("/api/mesas/comandas/{$comanda->id}/anular", ['motivo' => 'Otra vez'])->assertStatus(422);
     }
 
     public function test_bloque_por_pieza_cobra_cada_opcion_como_un_producto_y_el_ticket_junta_las_iguales(): void

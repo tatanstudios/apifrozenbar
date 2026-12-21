@@ -80,7 +80,9 @@ class CorreoCierreTest extends TestCase
                 && str_contains($m->ticket, 'FALTANTE')
                 && !str_contains($m->ticket, 'Supervisor')    // firmas apagadas
                 && !str_contains($m->ticket, 'POR COMPRAR')   // apagado en el correo
-                && !str_contains($m->ticket, "\x1B");          // sin comandos de impresora
+                && !str_contains($m->ticket, "\x1B")           // sin comandos de impresora
+                // En el correo, lo que queda para el siguiente turno va en negrita
+                && str_contains($m->render(), '<strong>Queda para el sig. turno');
         });
     }
 

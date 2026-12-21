@@ -499,7 +499,7 @@ class OrdenService
             return null;
         }
 
-        $autorizador = AutorizacionService::autorizar($usuario, 'pos.anular', 'Cancelar un producto ya enviado necesita autorización del administrador');
+        $autorizador = $usuario; // Sin PIN: queda en la auditoría quién lo canceló y el motivo
 
         $cancelado = DB::transaction(function () use ($item, $usuario, $motivo, $autorizador, $parcial, $total, $cantidad) {
             self::bloquear($item->orden);
@@ -530,7 +530,7 @@ class OrdenService
 
     /**
      * Anula una comanda completa (el cliente se fue, se mandó a la mesa equivocada):
-     * cancela lo que no se ha cobrado y avisa al área.
+     * cancela lo que no se ha cobrado y avisa al área. No pide PIN: queda en la auditoría con quién la anuló.
      * @return array ['items' => OrdenItem[] cancelados, 'autorizador' => Administrador]
      */
     public static function anularComanda(Comanda $comanda, Administrador $usuario, ?string $motivo): array
@@ -538,7 +538,7 @@ class OrdenService
         if ($comanda->estado === 'cancelada') {
             throw new NegocioException('La comanda ya está anulada');
         }
-        $autorizador = AutorizacionService::autorizar($usuario, 'pos.anular', 'Anular una comanda necesita autorización del administrador');
+        $autorizador = $usuario;
 
         $items = DB::transaction(function () use ($comanda, $usuario, $motivo, $autorizador) {
             self::bloquear($comanda->orden);

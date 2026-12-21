@@ -393,7 +393,7 @@ class TurnoApiController extends Controller
         ] + $this->detalle($turno));
     }
 
-    // GET /caja/turnos/{turno}/nivelar: cuánto hay que sacar para dejar la caja con el fondo
+    // GET /caja/turnos/{turno}/nivelar: cuánto hay que sacar o meter para dejar la caja con el fondo
     public function verNivelacion(TurnoCaja $turno)
     {
         if ($error = $this->turnoAbiertoOFalla($turno)) {
@@ -405,7 +405,7 @@ class TurnoApiController extends Controller
         return response()->json(['success' => 1] + CajaService::nivelacion($turno));
     }
 
-    // POST /caja/turnos/{turno}/nivelar: saca lo que pasa del fondo como egreso
+    // POST /caja/turnos/{turno}/nivelar: lo que sobra sale como egreso, lo que falta entra como ingreso
     public function nivelar(Request $request, TurnoCaja $turno)
     {
         $validator = validator($request->all(), ['uuid' => 'nullable|uuid']);
@@ -425,10 +425,15 @@ class TurnoApiController extends Controller
 
         return response()->json([
             'success'    => 1,
-            'message'    => $mov ? 'Saca $' . number_format($n['sacar'], 2) . ' de la caja' : 'No hay que sacar dinero: la caja tiene el fondo o menos',
+            'message'    => match (true) {
+                $n['sacar'] > 0 => 'Saca $' . number_format($n['sacar'], 2) . ' de la caja',
+                $n['meter'] > 0 => 'Mete $' . number_format($n['meter'], 2) . ' a la caja',
+                default         => 'La caja ya tiene el fondo exacto',
+            },
             'fondo'      => $n['fondo'],
             'efectivo'   => $n['efectivo'],
             'sacar'      => $n['sacar'],
+            'meter'      => $n['meter'],
             'movimiento' => $mov ? $this->formatoMovimiento($mov->load(['metodoPago', 'usuario'])) : null,
         ]);
     }

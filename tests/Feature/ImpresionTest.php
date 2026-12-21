@@ -558,16 +558,15 @@ class ImpresionTest extends TestCase
             ->assertStatus(422)->assertJsonPath('message', 'No se pudo conectar con Mostrador');
     }
 
-    public function test_abrir_cajon_exige_motivo_y_queda_auditado(): void
+    public function test_abrir_cajon_se_abre_de_una_vez_sin_motivo_y_queda_auditado(): void
     {
         $this->impresora(['predeterminada' => true]);
         $this->actuarComo('admin');
 
-        $this->postJson('/api/impresion/cajon', ['caja_id' => $this->caja->id])->assertStatus(422);
-        $this->postJson('/api/impresion/cajon', ['caja_id' => $this->caja->id, 'motivo' => 'Dar cambio'])->assertJsonPath('impreso', true);
+        $this->postJson('/api/impresion/cajon', ['caja_id' => $this->caja->id])->assertOk()->assertJsonPath('impreso', true);
 
         $this->assertSame("\x1Bp\x00\x19\xFA", substr($this->transporte->enviados[0]['bytes'], -5));
-        $this->assertDatabaseHas('auditorias', ['accion' => 'abrir_cajon', 'descripcion' => 'Dar cambio']);
+        $this->assertDatabaseHas('auditorias', ['accion' => 'abrir_cajon', 'descripcion' => 'Abrir cajón sin venta']);
     }
 
     public function test_sin_el_permiso_el_cajon_se_abre_con_el_pin_del_administrador(): void

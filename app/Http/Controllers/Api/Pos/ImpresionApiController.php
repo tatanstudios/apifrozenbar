@@ -104,12 +104,10 @@ class ImpresionApiController extends Controller
         return $this->resultado([ImpresionService::imprimirCierre($turno, $request->integer('caja_id') ?: null, $request->user()->id)]);
     }
 
-    // POST /impresion/cajon  {caja_id} — abrir la gaveta sin venta (queda en auditoría)
+    // POST /impresion/cajon  {caja_id, motivo?} — abrir la gaveta sin venta, de una vez (queda en auditoría)
     public function cajon(Request $request)
     {
-        $request->validate(['caja_id' => 'required|integer|exists:cajas,id', 'motivo' => 'required|string|max:200'], [
-            'motivo.required' => 'Indica por qué se abre el cajón',
-        ]);
+        $request->validate(['caja_id' => 'required|integer|exists:cajas,id', 'motivo' => 'nullable|string|max:200']);
         $usuario = $request->user();
         $turno = TurnoCaja::where('caja_id', $request->integer('caja_id'))->where('estado', 'abierto')->first();
         if (!$turno) {
@@ -125,7 +123,7 @@ class ImpresionApiController extends Controller
             'turno_id'       => $turno->id,
             'abrio'          => $usuario->nombre,
             'autorizado_por' => $autorizo->id !== $usuario->id ? $autorizo->nombre : null,
-        ], trim($request->motivo));
+        ], trim((string) $request->motivo) ?: 'Abrir cajón sin venta');
 
         return $this->resultado([$trabajo]);
     }

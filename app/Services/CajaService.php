@@ -201,7 +201,7 @@ class CajaService
     }
 
     /**
-     * Nivelar el fondo: cuánto efectivo hay que sacar para que la gaveta quede con el fondo
+     * Nivelar el fondo: cuánto efectivo hay que sacar (si sobra) o meter (si falta) para que la gaveta quede con el fondo
      * de Datos del negocio (fondo_caja, $90 por defecto). Si hay menos, no se saca nada.
      */
     public static function nivelacion(TurnoCaja $turno): array
@@ -213,19 +213,23 @@ class CajaService
             'fondo'    => $fondo,
             'efectivo' => $efectivo,
             'sacar'    => round(max($efectivo - $fondo, 0), 2),
+            'meter'    => round(max($fondo - $efectivo, 0), 2),
         ];
     }
 
     /**
-     * Saca de la caja lo que pasa del fondo, como un egreso «Nivelación de fondo».
-     * Devuelve lo calculado y el movimiento (null si no había nada que sacar).
+     * Deja la caja con el fondo: lo que sobra sale como egreso y lo que falta entra como ingreso,
+     * ambos «Nivelación de fondo». Devuelve lo calculado y el movimiento (null si ya estaba exacto).
      */
     public static function nivelarFondo(TurnoCaja $turno, int $usuarioId, ?string $uuid = null): array
     {
         return DB::transaction(function () use ($turno, $usuarioId, $uuid) {
             if ($uuid && ($existente = MovimientoCaja::where('uuid', $uuid)->first())) {
                 return ['fondo' => round((float) ConfiguracionNegocio::actual()->fondo_caja, 2),
-                    'efectivo' => null, 'sacar' => (float) $existente->monto, 'movimiento' => $existente];
+                    'efectivo' => null,
+                    'sacar'    => $existente->tipo === 'egreso' ? (float) $existente->monto : 0.0,
+                    'meter'    => $existente->tipo === 'ingreso' ? (float) $existente->monto : 0.0,
+                    'movimiento' => $existente];
             }
 
             // Bloquear el turno: que nadie venda o saque mientras se calcula
@@ -235,11 +239,12 @@ class CajaService
             }
 
             $n = self::nivelacion($turno);
-            $movimiento = $n['sacar'] > 0
+            $monto = $n['sacar'] > 0 ? $n['sacar'] : $n['meter'];
+            $movimiento = $monto > 0
                 ? self::registrarMovimiento(
                     turno:     $turno,
-                    tipo:      'egreso',
-                    monto:     $n['sacar'],
+                    tipo:      $n['sacar'] > 0 ? 'egreso' : 'ingreso',
+                    monto:     $monto,
                     concepto:  'Nivelación de fondo a $' . number_format($n['fondo'], 2),
                     usuarioId: $usuarioId,
                     uuid:      $uuid,

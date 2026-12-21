@@ -26,6 +26,14 @@ class CierreTurnoMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(view: 'emails.cierre-turno', text: 'emails.cierre-turno-texto');
+        return new Content(view: 'emails.cierre-turno', text: 'emails.cierre-turno-texto', with: ['ticketHtml' => self::ticketHtml($this->ticket)]);
+    }
+
+    /** El ticket escapado para el <pre>; las líneas que más importan van en negrita. */
+    public static function ticketHtml(string $ticket): string
+    {
+        return collect(explode("\n", $ticket))
+            ->map(fn (string $l) => str_starts_with(ltrim($l), 'Queda para el sig. turno') ? '<strong>' . e($l) . '</strong>' : e($l))
+            ->implode("\n");
     }
 }
