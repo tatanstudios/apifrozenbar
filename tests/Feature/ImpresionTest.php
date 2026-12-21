@@ -668,7 +668,7 @@ class ImpresionTest extends TestCase
         $texto = $this->transporte->texto();
         $this->assertMatchesRegularExpression('/RETIRAR DE CAJA\s+\$1\.50/', $texto);
         $this->assertMatchesRegularExpression('/Queda para el sig\. turno\s+\$20\.00/', $texto);
-        $this->assertMatchesRegularExpression('/Fondo del turno\s+\$20\.00/', $texto);
+        $this->assertStringNotContainsString('Fondo del turno', $texto); // el fondo ya sale en «Fondo inicial»
         $this->assertMatchesRegularExpression('/VENTA DEL TURNO\s+\$2\.50/', $texto);
         $this->assertStringNotContainsString('ivelación', $texto);
         $this->assertStringNotContainsString('Falta para el fondo', $texto);

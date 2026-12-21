@@ -900,11 +900,10 @@ class ImpresionService
                 $doc->columnas('Queda para el sig. turno', $dinero($retiro['queda'] ?? $turno->efectivo_contado));
             }
 
-            // La venta aparte del fondo con que arrancó el turno (ya nivelado)
+            // La venta aparte del fondo (el fondo ya sale arriba, en «Fondo inicial»)
             $oculto = $turno->estaAbierto() && CajaService::ocultarEsperado();
             $efectivo = $turno->efectivo_contado ?? ($oculto ? null : $resumen['efectivo_esperado']);
             $doc->separador()
-                ->columnas('Fondo del turno', $dinero($nivel['fondo_turno']))
                 ->negrita()->columnas('VENTA DEL TURNO', $dinero(round($resumen['totales']['ventas'] - $resumen['totales']['devoluciones'], 2)))->normal();
             if ($efectivo !== null && !$retiro) {
                 // Con el retiro del cierre ya se ve arriba. Lo que hay (o se retiró con «Nivelar fondo») por encima del fondo del turno

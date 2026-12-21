@@ -390,6 +390,28 @@ class TurnoApiController extends Controller
         ] + $this->detalle($turno));
     }
 
+    // POST /caja/turnos/{turno}/correo (caja.correo_cierre): vuelve a enviar el cierre a los correos configurados,
+    // aunque el envío automático esté apagado
+    public function reenviarCorreo(TurnoCaja $turno)
+    {
+        if ($turno->estaAbierto()) {
+            return response()->json(['success' => 0, 'message' => 'El turno sigue abierto: ciérralo para enviar el cierre'], 422);
+        }
+
+        try {
+            $correos = \App\Services\CorreoCierreService::enviar($turno);
+        } catch (\App\Exceptions\NegocioException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json(['success' => 0, 'message' => 'No se pudo enviar el correo. Revisa la configuración de correo del servidor.'], 422);
+        }
+
+        AuditoriaService::registrar('caja', 'reenviar_cierre', $turno, null, ['correos' => $correos]);
+
+        return response()->json(['success' => 1, 'message' => "Cierre del turno #{$turno->id} enviado a " . implode(', ', $correos)]);
+    }
+
     // POST /caja/turnos/{turno}/reabrir
     public function reabrir(Request $request, TurnoCaja $turno)
     {

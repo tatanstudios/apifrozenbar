@@ -231,6 +231,8 @@ Route::middleware(['auth:sanctum', 'usuario.activo'])->group(function () {
     Route::post('/caja/turnos/{turno}/arqueos', [TurnoApiController::class, 'arqueo'])->middleware('permission:caja.arqueo');
     Route::post('/caja/turnos/{turno}/cerrar', [TurnoApiController::class, 'cerrar'])->middleware('permission:caja.cerrar');
     Route::post('/caja/turnos/{turno}/reabrir', [TurnoApiController::class, 'reabrir'])->middleware('permission:caja.reabrir');
+    // Reenviar un cierre ya hecho a los correos de Ajustes › Cierre por correo
+    Route::post('/caja/turnos/{turno}/correo', [TurnoApiController::class, 'reenviarCorreo'])->middleware('permission:caja.correo_cierre');
     // Historial de cierres: quien supervisa ve todos; quien cierra turnos (mesero) ve los cerrados para reimprimirlos
     Route::get('/caja/turnos', [TurnoApiController::class, 'historial'])->middleware('permission:caja.historial|caja.cerrar');
     // Monitor de cajas: cómo va el dinero de todas las cajas en vivo (quien supervisa cierres)

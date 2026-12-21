@@ -66,6 +66,7 @@ class ConfiguracionNegocio extends Model
             'inicio.venta'      => 'Venta rápida',
             'inicio.comandas'   => 'Comandas enviadas',
             'inicio.turno'      => 'Caja y turno',
+            'inicio.cierres'    => 'Historial de cierres',
             'inicio.monitor'    => 'Monitor de cajas',
             'inicio.ventas'     => 'Ventas',
             'inicio.clientes'   => 'Clientes',

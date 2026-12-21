@@ -83,7 +83,9 @@ class CorreoCierreTest extends TestCase
                 && !str_contains($m->ticket, 'POR COMPRAR')   // apagado en el correo
                 && !str_contains($m->ticket, "\x1B")           // sin comandos de impresora
                 // En el correo, lo que queda para el siguiente turno va en negrita
-                && str_contains($m->render(), '<strong>Queda para el sig. turno');
+                && str_contains($m->render(), '<strong>Queda para el sig. turno')
+                && str_contains($m->render(), '<strong>VENTA DEL TURNO')
+                && !str_contains($m->ticket, 'Fondo del turno');
         });
     }
 
@@ -95,6 +97,32 @@ class CorreoCierreTest extends TestCase
         $this->abrirYCerrar();
 
         Mail::assertNothingSent();
+    }
+
+    public function test_el_mesero_reenvia_un_cierre_del_historial(): void
+    {
+        $this->actuarComo('mesero');
+        $turno = $this->abrirYCerrar();
+        $this->abrirYCerrar(); // hay uno más reciente: se reenvía el elegido
+
+        // Sin correos configurados lo dice
+        $this->postJson("/api/caja/turnos/{$turno->id}/correo")->assertStatus(422)
+            ->assertJsonPath('message', 'No hay correos configurados para el cierre');
+
+        // Con el envío automático apagado también se puede reenviar
+        $this->putJson('/api/configuracion/correo-cierre', ['correos' => ['dueno@ejemplo.com']])->assertOk();
+        $this->getJson('/api/caja/turnos')->assertOk()->assertJsonPath('total', 2);
+        $this->postJson("/api/caja/turnos/{$turno->id}/correo")->assertOk()
+            ->assertJsonPath('message', "Cierre del turno #{$turno->id} enviado a dueno@ejemplo.com");
+        Mail::assertSent(CierreTurnoMail::class, fn (CierreTurnoMail $m) => $m->turno->id === $turno->id);
+
+        // Un turno abierto no se envía
+        $abierto = $this->postJson('/api/caja/turnos/abrir', ['caja_id' => $this->caja->id])->json('turno.id');
+        $this->postJson("/api/caja/turnos/{$abierto}/correo")->assertStatus(422);
+        Mail::assertSent(CierreTurnoMail::class, 1);
+
+        $this->actuarComo('editor');
+        $this->postJson("/api/caja/turnos/{$turno->id}/correo")->assertForbidden();
     }
 
     public function test_prueba_manda_el_ultimo_cierre(): void

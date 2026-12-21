@@ -702,13 +702,14 @@
         {
           "id": "historial-cierres",
           "titulo": "Historial de cierres",
-          "resumen": "Revisar turnos cerrados, faltantes y sobrantes, y reimprimir un cierre.",
+          "resumen": "Revisar turnos cerrados, faltantes y sobrantes, y reimprimir o reenviar un cierre.",
           "permisos": [
-            "caja.historial"
+            "caja.historial",
+            "caja.cerrar"
           ],
           "donde": {
             "web": "Caja → Historial de cierres",
-            "tablet": "Inicio → Caja y turno → Historial de cierres"
+            "tablet": "Inicio → Historial de cierres (también sin turno abierto)"
           },
           "secciones": [
             {
@@ -716,6 +717,7 @@
               "puntos": [
                 "Cada turno con quién abrió, quién cerró, fondo, ventas, esperado, contado y diferencia.",
                 "Totales del periodo con faltantes y sobrantes; filtro por cajero.",
+                "Cada cierre se reimprime o se reenvía a los correos de Ajustes › Cierre por correo.",
                 "El detalle del turno se imprime y, con permiso, se puede reabrir."
               ]
             }
