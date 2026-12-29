@@ -100,7 +100,7 @@ El ticket de venta (térmico en `ImpresionService::ticket` y del navegador en `c
 - **Emisor:** razón social en grande, dirección, nombre comercial, NIT, NRC (en negrita), actividad económica, tipo de establecimiento y teléfono. Son campos nuevos de `configuracion_negocio` (`nit`, `nrc`, `actividad_economica`, `tipo_establecimiento`), editables en Datos del negocio (web) y en Ajustes (tablet).
 - **Documento:** «Recibo», fecha y hora de la venta y «Emisor: {nombre comercial} {caja}».
 - **Receptor:** nombre del cliente o «Consumidor Final», su dirección o «Ciudad», y «No. de Venta».
-- **Detalle:** columnas Cant, Descripción, Precio y Total; «Total: $», el total en letras (`App\Support\NumeroALetras`, igual en `utils/numeroALetras.ts`) y la condición de la operación (las formas de pago).
+- **Detalle:** columnas Cant, Descripción, Precio y Total. Debajo, «TOTAL» una sola vez, en grande y entre líneas, y «Forma de pago»; con varias formas de pago, «Pagado con:» y el monto de cada una. «Recibido» y «Cambio» solo salen si hay vuelto (2026-12-28).
 - Se conservan: copia, anulada, anticipo, referencias, efectivo recibido y cambio, crédito con firma, y el mensaje del pie.
 
 ## Comanda con el formato del negocio (2026-11-05)

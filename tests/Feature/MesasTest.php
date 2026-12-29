@@ -670,6 +670,67 @@ class MesasTest extends TestCase
             ->assertJsonPath('orden.terminal.nombre', 'MESA 3');
     }
 
+    public function test_unir_una_mesa_con_otra_ocupada_y_cobrar_todo_junto(): void
+    {
+        $this->actuarComo('cajero');
+        $orden1 = $this->abrir($this->mesa1)['id'];
+        $this->agregar($orden1, [['producto_id' => $this->sandwich->id, 'cantidad' => 1]])->assertOk();
+        $this->postJson("/api/mesas/ordenes/{$orden1}/enviar")->assertOk();
+        $orden2 = $this->abrir($this->mesa2)['id'];
+        $this->agregar($orden2, [['producto_id' => $this->latteHelado->id, 'cantidad' => 1]])->assertOk();
+
+        $res = $this->postJson("/api/mesas/ordenes/{$orden1}/trasladar", ['terminal_id' => $this->mesa2->id, 'unir' => true])->assertOk()
+            ->assertJsonPath('message', 'MESA 1 se unió a MESA 2')
+            ->assertJsonPath('orden.id', $orden2)
+            ->assertJsonPath('orden.terminal.nombre', 'MESA 2');
+        $this->assertSame(['Ticket 1', 'Ticket 1 (MESA 1)'], array_column($res->json('orden.tickets'), 'nombre'));
+
+        // MESA 1 queda libre y la comanda de cocina sigue a sus productos
+        $this->assertSame('cancelada', Orden::find($orden1)->estado);
+        $this->assertFalse(Orden::where('terminal_id', $this->mesa1->id)->where('estado', 'abierta')->exists());
+        $this->assertSame($orden2, Comanda::first()->orden_id);
+        $this->assertNotNull(Orden::find($orden2)->enviada_at);
+        $this->assertDatabaseHas('auditorias', ['accion' => 'unir_mesas']);
+
+        // Un solo cobro paga las dos
+        $total = (float) $res->json('orden.totales.por_cobrar');
+        $venta = $this->cobrar($orden2, [], 100)->assertCreated()->json('venta');
+        $this->assertEqualsWithDelta($total, (float) Venta::find($venta['id'])->total, 0.001);
+        $this->assertSame('cerrada', Orden::find($orden2)->estado);
+    }
+
+    public function test_unir_mesas_deja_lo_ya_cobrado_en_la_mesa_de_origen(): void
+    {
+        $this->actuarComo('admin');
+        $orden1 = $this->abrir($this->mesa1)['id'];
+        $this->agregar($orden1, [['producto_id' => $this->sandwich->id, 'cantidad' => 1], ['producto_id' => $this->latteHelado->id, 'cantidad' => 1]])->assertOk();
+        $latte = OrdenItem::where('producto_id', $this->latteHelado->id)->value('id');
+        $sandwich = OrdenItem::where('producto_id', $this->sandwich->id)->value('id');
+        $venta = $this->cobrar($orden1, ['item_ids' => [$latte]], 100)->assertCreated()->json('venta');
+        $orden2 = $this->abrir($this->mesa2)['id'];
+
+        $this->postJson("/api/mesas/ordenes/{$orden1}/trasladar", ['terminal_id' => $this->mesa2->id, 'unir' => true])->assertOk();
+        $this->assertSame($orden2, OrdenItem::find($sandwich)->orden_id);
+        $this->assertSame($orden1, OrdenItem::find($latte)->orden_id);
+        $this->assertSame('pagado', OrdenTicket::find(OrdenItem::find($latte)->ticket_id)->estado);
+        $this->assertSame('cerrada', Orden::find($orden1)->estado);
+
+        // Anular lo cobrado reabre MESA 1 solo con eso
+        $this->postJson("/api/pos/ventas/{$venta['id']}/anular", ['motivo' => 'Prueba'])->assertOk();
+        $this->assertSame('abierta', Orden::find($orden1)->estado);
+        $this->assertSame([$latte], OrdenItem::where('orden_id', $orden1)->pluck('id')->all());
+    }
+
+    public function test_unir_una_mesa_sin_productos_se_rechaza(): void
+    {
+        $this->actuarComo('cajero');
+        $orden1 = $this->abrir($this->mesa1)['id'];
+        $this->abrir($this->mesa2);
+        $this->postJson("/api/mesas/ordenes/{$orden1}/trasladar", ['terminal_id' => $this->mesa2->id, 'unir' => true])->assertStatus(422);
+        $this->postJson("/api/mesas/ordenes/{$orden1}/trasladar", ['terminal_id' => $this->mesa1->id, 'unir' => true])->assertStatus(422);
+        $this->assertSame('abierta', Orden::find($orden1)->estado);
+    }
+
     public function test_mover_una_cuenta_a_otra_mesa(): void
     {
         $this->actuarComo('cajero');

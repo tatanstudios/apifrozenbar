@@ -161,7 +161,7 @@
             },
             {
               "p": "¿Puedo cambiar a los clientes de mesa?",
-              "r": "Sí, con «Cambiar de mesa». No se puede pasar a una mesa ocupada."
+              "r": "Sí, con «Cambiar de mesa». Si la otra mesa está ocupada, se unen: sus cuentas se suman a las de esa mesa y con «Cobrar toda la mesa» se paga todo junto."
             },
             {
               "p": "Dos tablets abren la misma mesa, ¿se duplica?",

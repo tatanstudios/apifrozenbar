@@ -21,7 +21,7 @@ class CierreTurnoMail extends Mailable
     {
         $fecha = ($this->turno->cerrado_at ?? now())->format('d-m-Y H:i');
 
-        return new Envelope(subject: "Cierre de caja · {$this->turno->caja?->nombre} · Turno #{$this->turno->id} · {$fecha}");
+        return new Envelope(subject: "Cierre de caja · {$this->turno->caja?->nombre} · {$fecha}");
     }
 
     public function content(): Content

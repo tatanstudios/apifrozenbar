@@ -110,10 +110,11 @@ class ImpresionTest extends TestCase
         $this->assertStringContainsString('Nombre: Consumidor Final', $texto);
         $this->assertStringContainsString('No. de Venta: 000001', $texto);
         $this->assertStringContainsString('Latte helado', $texto);
-        $this->assertStringContainsString('Total: $ 1.50', $texto);
+        $this->assertMatchesRegularExpression('/TOTAL +\$1\.50$/m', $texto);
         $this->assertStringNotContainsString('Total en letras', $texto); // ya no va en el ticket
-        $this->assertStringContainsString('Condición de la operación: Efectivo', $texto);
-        $this->assertStringContainsString('Cambio: $ 3.50', $texto);
+        $this->assertMatchesRegularExpression('/^Forma de pago +Efectivo$/m', $texto);
+        $this->assertMatchesRegularExpression('/^Recibido +\$5\.00$/m', $texto);
+        $this->assertMatchesRegularExpression('/^Cambio +\$3\.50$/m', $texto);
 
         $bytes = $this->transporte->enviados[0]['bytes'];
         $this->assertStringContainsString("\x1Bp\x00\x19\xFA", $bytes);   // cajón por el pin 2
@@ -133,6 +134,10 @@ class ImpresionTest extends TestCase
         $this->postJson("/api/impresion/ventas/{$id}", ['caja_id' => $this->caja->id])->assertJsonPath('impreso', true);
 
         $texto = $this->transporte->texto();
+        // Pago exacto: el monto sale solo en TOTAL, sin recibido ni cambio
+        $this->assertMatchesRegularExpression('/TOTAL +\$0\.30$/m', $texto);
+        $this->assertStringNotContainsString('Recibido', $texto);
+        $this->assertStringNotContainsString('Cambio', $texto);
         foreach (['FLAVIOS SAS DE CV', 'NIT: 058416726', 'NRC: 0', 'Tel: 5644480140', 'Datos del receptor'] as $dato) {
             $this->assertStringContainsString($dato, $texto);
         }
@@ -197,11 +202,13 @@ class ImpresionTest extends TestCase
         $this->postJson("/api/impresion/ventas/{$id}")->assertJsonPath('impreso', true);
 
         $texto = $this->transporte->texto();
-        $this->assertStringContainsString('Tarjeta: $ 1.00', $texto);
-        $this->assertStringContainsString('Efectivo: $ 1.50', $texto); // lo aplicado, sin el cambio
-        $this->assertStringContainsString('Efectivo recibido: $ 5.00', $texto);
-        $this->assertStringContainsString('Cambio: $ 3.50', $texto);
-        $this->assertStringNotContainsString('Transferencia: $', $texto); // la que no se usó no sale
+        $this->assertMatchesRegularExpression('/TOTAL +\$2\.50$/m', $texto);
+        $this->assertStringContainsString('Pagado con:', $texto);
+        $this->assertMatchesRegularExpression('/^  Tarjeta +\$1\.00$/m', $texto);
+        $this->assertMatchesRegularExpression('/^  Efectivo +\$1\.50$/m', $texto); // lo aplicado, sin el cambio
+        $this->assertMatchesRegularExpression('/^Efectivo recibido +\$5\.00$/m', $texto);
+        $this->assertMatchesRegularExpression('/^Cambio +\$3\.50$/m', $texto);
+        $this->assertStringNotContainsString('Transferencia', $texto); // la que no se usó no sale
     }
 
     public function test_usa_la_impresora_de_la_caja_antes_que_la_predeterminada(): void

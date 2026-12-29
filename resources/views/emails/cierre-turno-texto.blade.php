@@ -1,3 +1,3 @@
-{{ $negocio }} · cierre del turno #{{ $turno->id }} de {{ $turno->caja?->nombre }}.
+{{ $negocio }} · cierre de {{ $turno->caja?->nombre }}.
 
 {!! $ticket !!}

@@ -79,6 +79,9 @@ class CorreoCierreTest extends TestCase
             return $m->hasTo('dueno@ejemplo.com') && $m->hasTo('socio@ejemplo.com') && $m->turno->id === $turno->id
                 && str_contains($m->ticket, 'CIERRE DE CAJA')
                 && str_contains($m->ticket, 'FALTANTE')
+                // Sin número de turno ni quién abrió o cerró
+                && !str_contains(strtolower($m->ticket . $m->render() . $m->envelope()->subject), 'turno #')
+                && !str_contains($m->ticket, 'Abrió') && !str_contains($m->ticket, 'Cerró')
                 && !str_contains($m->ticket, 'Supervisor')    // firmas apagadas
                 && !str_contains($m->ticket, 'POR COMPRAR')   // apagado en el correo
                 && !str_contains($m->ticket, "\x1B")           // sin comandos de impresora

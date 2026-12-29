@@ -59,7 +59,7 @@ Punto de venta por terminales, al estilo de KOLO. Decisiones del dueño:
 | Todo cobrado | La orden se cierra y la mesa queda libre |
 | Anular una venta de mesa | Sus productos vuelven a quedar por cobrar; si la mesa sigue libre, la orden se reabre |
 | Dos dispositivos abren la misma mesa | Se usa la misma orden (una sola orden abierta por terminal, garantizado por la base de datos) |
-| Cambiar de mesa a una ocupada | Se rechaza |
+| Cambiar de mesa a una ocupada | Pide confirmar y une las mesas: las cuentas por cobrar se suman a las de la otra mesa y la de origen queda libre. Lo ya cobrado se queda en la orden de origen. La API lo exige explícito (`unir: true`); sin eso, se rechaza |
 
 ## Backend
 

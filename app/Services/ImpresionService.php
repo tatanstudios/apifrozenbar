@@ -572,33 +572,37 @@ class ImpresionService
             }
         }
 
-        $doc->alinear('derecha');
+        // ── Total: una sola vez, en grande y entre líneas; debajo, cómo se pagó ──
+        $dinero = fn ($v) => '$' . $numero($v);
         if ((float) $venta->descuento_total > 0) {
-            $doc->linea('Subtotal: $ ' . $numero((float) $venta->subtotal + (float) $venta->descuento_lineas));
+            $doc->columnas('Subtotal', $dinero((float) $venta->subtotal + (float) $venta->descuento_lineas));
             if ((float) $venta->descuento_global > 0) {
-                $doc->linea('Descuento: -$ ' . $numero($venta->descuento_global));
+                $doc->columnas('Descuento', '-' . $dinero($venta->descuento_global));
             }
         }
-        $doc->negrita()->linea('Total: $ ' . $numero($venta->total))->normal();
+        $doc->separador()->negrita()->grande(true, false)->columnas('TOTAL', $dinero($venta->total))->normal()->separador();
         if ((float) $venta->anticipo_aplicado > 0) {
-            $doc->linea('Anticipo recibido: $ ' . $numero($venta->anticipo_aplicado))
-                ->linea('Pagado hoy: $ ' . $numero((float) $venta->total - (float) $venta->anticipo_aplicado));
+            $doc->columnas('Anticipo recibido', $dinero($venta->anticipo_aplicado))
+                ->columnas('Pagado hoy', $dinero((float) $venta->total - (float) $venta->anticipo_aplicado));
         }
-        // Lo cobrado con cada forma de pago usada (Efectivo, Tarjeta, Transferencia...)
-        foreach (self::cobradoPorMetodo($venta) as $metodo => $monto) {
-            $doc->linea("{$metodo}: $ " . $numero($monto));
+        // Con una sola forma de pago no se repite el monto; con varias, lo cobrado con cada una
+        $cobrado = self::cobradoPorMetodo($venta);
+        if (count($cobrado) > 1) {
+            $doc->linea('Pagado con:');
+            foreach ($cobrado as $metodo => $monto) {
+                $doc->columnas("  {$metodo}", $dinero($monto));
+            }
+        } else {
+            $doc->columnas('Forma de pago', self::condicion($venta));
         }
-
-        $doc->alinear('izquierda')
-            ->parrafo('Condición de la operación: ' . self::condicion($venta));
+        if ((float) $venta->cambio > 0) {
+            $doc->columnas(count($cobrado) > 1 ? 'Efectivo recibido' : 'Recibido', $dinero($venta->pagos->sum(fn ($p) => (float) ($p->monto_recibido ?? 0))))
+                ->columnas('Cambio', $dinero($venta->cambio));
+        }
         foreach ($venta->pagos as $p) {
             if ($p->referencia) {
                 $doc->parrafo(($p->metodoPago?->nombre ?? 'Pago') . " ref. {$p->referencia}");
             }
-        }
-        if ((float) $venta->cambio > 0) {
-            $doc->linea('Efectivo recibido: $ ' . $numero($venta->pagos->sum(fn ($p) => (float) ($p->monto_recibido ?? 0))))
-                ->linea('Cambio: $ ' . $numero($venta->cambio));
         }
         if ($venta->cuentaCobrar) {
             // Venta al crédito: el cliente firma el recibo
@@ -607,13 +611,13 @@ class ImpresionService
                 ->linea('______________________________')->linea('Firma del cliente')->alinear('izquierda');
         }
 
-        $doc->avanzar()->separador('=')->avanzar()->alinear('centro');
+        $doc->avanzar()->alinear('centro');
         $doc->parrafo($negocio->mensaje_ticket ?: 'Muchas gracias por su compra.');
 
         return $doc;
     }
 
-    // Contado (Efectivo, Tarjeta, Transferencia...) o Crédito, como dice el recibo
+    // Forma de pago del recibo: «Efectivo», «Efectivo y Tarjeta»...
     public static function condicion(Venta $venta): string
     {
         $metodos = $venta->pagos->map(fn ($p) => $p->metodoPago?->nombre)->filter()->unique()->values();
@@ -776,14 +780,12 @@ class ImpresionService
         $doc = new EscPos($impresora->ancho_caracteres);
         $doc->alinear('centro')->negrita()->linea($negocio->nombre)
             ->grande(true, false)->linea($turno->estaAbierto() ? 'CORTE PARCIAL' : 'CIERRE DE CAJA')->normal()
-            ->linea("{$turno->caja?->nombre} · Turno #{$turno->id}")
+            ->linea($turno->caja?->nombre ?? '')
             ->alinear('izquierda')->separador()
-            ->columnas('Apertura', $turno->abierto_at->format('d-m-Y H:i'))
-            ->columnas('Abrió', $turno->usuarioApertura?->nombre ?? '');
+            ->columnas('Apertura', $turno->abierto_at->format('d-m-Y H:i'));
 
         if ($turno->cerrado_at) {
-            $doc->columnas('Cierre', $turno->cerrado_at->format('d-m-Y H:i'))
-                ->columnas('Cerró', $turno->usuarioCierre?->nombre ?? '');
+            $doc->columnas('Cierre', $turno->cerrado_at->format('d-m-Y H:i'));
         }
 
         $detalle = CajaService::detalleTurno($turno);

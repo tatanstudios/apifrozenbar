@@ -562,15 +562,20 @@ class MesaApiController extends Controller
         return response()->json(['success' => 1, 'message' => "{$orden->terminal->nombre} liberada"]);
     }
 
-    // POST /mesas/ordenes/{orden}/trasladar {terminal_id}
+    // POST /mesas/ordenes/{orden}/trasladar {terminal_id, unir?}: con unir, a una mesa ocupada se suman las cuentas
     public function trasladar(Request $request, Orden $orden)
     {
-        [$datos, $error] = $this->validar($request, ['terminal_id' => 'required|integer|exists:terminales,id']);
+        [$datos, $error] = $this->validar($request, [
+            'terminal_id' => 'required|integer|exists:terminales,id',
+            'unir'        => 'nullable|boolean',
+        ]);
         if ($error) return $error;
 
-        $orden = OrdenService::trasladar($orden, Terminal::find($datos['terminal_id']), $request->user());
+        $origen = $orden->terminal->nombre;
+        $final = OrdenService::trasladar($orden, Terminal::find($datos['terminal_id']), $request->user(), (bool) ($datos['unir'] ?? false));
+        $mensaje = $final->id === $orden->id ? "Orden pasada a {$final->fresh()->terminal->nombre}" : "{$origen} se unió a {$final->terminal->nombre}";
 
-        return response()->json(['success' => 1, 'message' => "Orden pasada a {$orden->terminal->nombre}", 'orden' => self::formatoOrden($orden)]);
+        return response()->json(['success' => 1, 'message' => $mensaje, 'orden' => self::formatoOrden($final->fresh())]);
     }
 
     // POST /mesas/tickets/{ticket}/mesa {terminal_id}: pasa solo esa cuenta a otra mesa

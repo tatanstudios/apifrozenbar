@@ -888,18 +888,31 @@ class OrdenService
         });
     }
 
-    // Pasa la orden completa a otra mesa libre
-    public static function trasladar(Orden $orden, Terminal $destino, Administrador $usuario): Orden
+    /**
+     * Pasa la orden completa a otra mesa. Si está libre, la orden cambia de terminal; si está
+     * ocupada, solo con $unir (el mesero lo confirmó) sus cuentas se suman a las de esa mesa.
+     * Devuelve la orden que queda abierta en la mesa de destino.
+     */
+    public static function trasladar(Orden $orden, Terminal $destino, Administrador $usuario, bool $unir = false): Orden
     {
         if (!$destino->activo || $destino->tipo === 'caja') {
             throw new NegocioException('No se puede trasladar a esa terminal');
         }
 
         try {
-            return DB::transaction(function () use ($orden, $destino, $usuario) {
+            return DB::transaction(function () use ($orden, $destino, $usuario, $unir) {
+                $ocupada = Orden::where('terminal_id', $destino->id)->where('estado', 'abierta')->value('id');
+                // Siempre en el mismo orden, por si dos tablets unen las mismas mesas a la vez
+                Orden::whereIn('id', array_filter([$orden->id, $ocupada]))->orderBy('id')->lockForUpdate()->get();
                 $orden = self::bloquear($orden);
-                if (Orden::where('terminal_id', $destino->id)->where('estado', 'abierta')->exists()) {
-                    throw new NegocioException("{$destino->nombre} está ocupada");
+                if ($orden->terminal_id === $destino->id) {
+                    throw new NegocioException("La orden ya está en {$destino->nombre}");
+                }
+                if ($ocupada) {
+                    if (!$unir) {
+                        throw new NegocioException("{$destino->nombre} está ocupada");
+                    }
+                    return self::unir($orden, self::bloquear(Orden::find($ocupada)), $usuario);
                 }
                 $origen = $orden->terminal->nombre;
                 $orden->update(['terminal_id' => $destino->id]);
@@ -910,6 +923,69 @@ class OrdenService
         } catch (UniqueConstraintViolationException $e) {
             throw new NegocioException("{$destino->nombre} está ocupada");
         }
+    }
+
+    /**
+     * Suma lo que falta cobrar de $origen a las cuentas de $destino (ambas ya bloqueadas) y libera
+     * la mesa de origen. Lo ya cobrado se queda en la orden de origen, ligado a su venta.
+     */
+    private static function unir(Orden $origen, Orden $destino, Administrador $usuario): Orden
+    {
+        $porCobrar = fn ($q) => $q->whereNull('venta_id')->where('estado', '!=', 'cancelado');
+        $tickets = OrdenTicket::where('orden_id', $origen->id)->whereHas('items', $porCobrar)
+            ->orderBy('posicion')->lockForUpdate()->get();
+        if ($tickets->isEmpty()) {
+            throw new NegocioException("{$origen->terminal->nombre} no tiene productos por cobrar para pasar a otra mesa");
+        }
+
+        $cuentas = [];
+        foreach ($tickets as $ticket) {
+            // Cuenta cobrada a medias: lo cobrado se queda en su cuenta (pagada) y el resto pasa en una nueva
+            if (OrdenItem::where('ticket_id', $ticket->id)->whereNotNull('venta_id')->exists()) {
+                $resto = OrdenTicket::create(['orden_id' => $origen->id, 'nombre' => $ticket->nombre, 'posicion' => $ticket->posicion]);
+                OrdenItem::where('ticket_id', $ticket->id)->where($porCobrar)->update(['ticket_id' => $resto->id]);
+                $ticket->update(['estado' => 'pagado']);
+                $ticket = $resto;
+            }
+            self::pasarCuenta($ticket, $origen, $destino);
+            $cuentas[] = $ticket->nombre;
+        }
+
+        // Las comandas de lo que se pasó siguen a sus productos
+        Comanda::where('orden_id', $origen->id)
+            ->whereHas('items', fn ($q) => $q->where('orden_id', $destino->id))
+            ->update(['orden_id' => $destino->id]);
+
+        // El tiempo de la mesa corre desde el primer envío de cualquiera de las dos
+        $destino->update(['enviada_at' => collect([$origen->enviada_at, $destino->enviada_at])->filter()->min()]);
+
+        $vendida = OrdenItem::where('orden_id', $origen->id)->whereNotNull('venta_id')->exists();
+        $origen->update([
+            'estado'             => $vendida ? 'cerrada' : 'cancelada',
+            'cerrada_at'         => now(),
+            'motivo_cancelacion' => $vendida ? null : "Se unió a {$destino->terminal->nombre} ({$destino->numero})",
+        ]);
+
+        AuditoriaService::registrar('mesas', 'unir_mesas', $destino, ['terminal' => $origen->terminal->nombre, 'orden' => $origen->numero],
+            ['terminal' => $destino->terminal->nombre, 'orden' => $destino->numero, 'cuentas' => $cuentas],
+            "{$origen->terminal->nombre} se unió a {$destino->terminal->nombre}", $usuario->id);
+
+        return $destino;
+    }
+
+    // Cambia una cuenta (con sus productos) de orden; si el nombre se repite, le agrega la mesa de origen
+    private static function pasarCuenta(OrdenTicket $ticket, Orden $origen, Orden $destino): void
+    {
+        $nombre = $ticket->nombre;
+        if (OrdenTicket::where('orden_id', $destino->id)->where('nombre', $nombre)->exists()) {
+            $nombre = mb_substr("{$nombre} ({$origen->terminal->nombre})", 0, 60);
+        }
+        $ticket->update([
+            'orden_id' => $destino->id,
+            'nombre'   => $nombre,
+            'posicion' => (int) OrdenTicket::where('orden_id', $destino->id)->max('posicion') + 1,
+        ]);
+        OrdenItem::where('ticket_id', $ticket->id)->update(['orden_id' => $destino->id]);
     }
 
     /**
@@ -953,16 +1029,8 @@ class OrdenService
                         'enviada_at'  => $origen->enviada_at,
                     ]);
 
+                self::pasarCuenta($ticket, $origen, $orden);
                 $nombre = $ticket->nombre;
-                if (OrdenTicket::where('orden_id', $orden->id)->where('nombre', $nombre)->exists()) {
-                    $nombre = mb_substr("{$nombre} ({$origen->terminal->nombre})", 0, 60);
-                }
-                $ticket->update([
-                    'orden_id' => $orden->id,
-                    'nombre'   => $nombre,
-                    'posicion' => (int) OrdenTicket::where('orden_id', $orden->id)->max('posicion') + 1,
-                ]);
-                OrdenItem::where('ticket_id', $ticket->id)->update(['orden_id' => $orden->id]);
 
                 // Las comandas que quedaron solo con productos de esta cuenta se van con ella
                 Comanda::where('orden_id', $origen->id)
