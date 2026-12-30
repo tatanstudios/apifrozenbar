@@ -1002,6 +1002,28 @@ class MesasTest extends TestCase
         $this->postJson("/api/mesas/comandas/{$comanda->id}/anular", ['motivo' => 'Otra vez'])->assertStatus(422);
     }
 
+    public function test_producto_en_cero_cobra_el_precio_de_cada_opcion_por_pieza(): void
+    {
+        $sodas = Producto::create(['nombre' => 'Sodas', 'tipo' => 'bien', 'clase' => 'producto_terminado', 'precio_venta' => 0,
+            'costo_unitario' => 0.50, 'controla_stock' => false, 'unidad_medida_id' => UnidadesMedida::where('nombre', 'Unidad')->value('id')]);
+        $sodas->categorias()->attach(Categoria::where('nombre', 'Pan')->value('id'));
+        $sabor = GrupoModificador::create(['nombre' => 'Sabor', 'minimo' => 1, 'obligatorio' => true, 'por_pieza' => true]);
+        $uva = Modificador::create(['grupo_id' => $sabor->id, 'nombre' => 'Uva', 'precio' => 1.25, 'cantidad_maxima' => 10])->id;
+        $pepsi = Modificador::create(['grupo_id' => $sabor->id, 'nombre' => 'Pepsi', 'precio' => 1.75, 'cantidad_maxima' => 10])->id;
+        $sodas->gruposModificadores()->attach([$sabor->id => ['orden' => 1]]);
+
+        $this->actuarComo('cajero');
+        $orden = $this->abrir($this->mesa1)['id'];
+        // Bloque requerido: sin sabor no se agrega gratis
+        $this->agregar($orden, [['producto_id' => $sodas->id, 'cantidad' => 1]])->assertStatus(422);
+        $this->agregar($orden, [
+            ['producto_id' => $sodas->id, 'cantidad' => 2, 'modificadores' => [$uva]],
+            ['producto_id' => $sodas->id, 'cantidad' => 1, 'modificadores' => [$pepsi]],
+        ])->assertOk();
+        $this->cobrar($orden, [])->assertCreated();
+        $this->assertEqualsWithDelta(2 * 1.25 + 1.75, (float) Venta::latest('id')->first()->total, 0.001);
+    }
+
     public function test_bloque_por_pieza_cobra_cada_opcion_como_un_producto_y_el_ticket_junta_las_iguales(): void
     {
         $sodas = Producto::create(['nombre' => 'Sodas', 'tipo' => 'bien', 'clase' => 'producto_terminado', 'precio_venta' => 1.50,
