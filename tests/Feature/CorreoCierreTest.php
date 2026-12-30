@@ -88,6 +88,9 @@ class CorreoCierreTest extends TestCase
                 // En el correo, lo que queda para el siguiente turno va en negrita
                 && str_contains($m->render(), '<strong>Queda para el sig. turno')
                 && str_contains($m->render(), '<strong>VENTA DEL TURNO')
+                // La fecha va completa debajo de su título (en el teléfono se partía)
+                && str_contains($m->render(), 'Apertura<br><span style="white-space:nowrap;">' . $turno->abierto_at->format('d-m-Y H:i'))
+                && str_contains($m->render(), 'Cierre<br><span style="white-space:nowrap;">' . $turno->cerrado_at->format('d-m-Y H:i'))
                 && !str_contains($m->ticket, 'Fondo del turno');
         });
     }
